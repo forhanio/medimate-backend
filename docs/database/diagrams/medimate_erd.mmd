@@ -1,0 +1,154 @@
+erDiagram
+
+    USERS {
+        UUID id PK
+        VARCHAR username UK
+        VARCHAR email UK
+        TEXT password_hash
+        VARCHAR firebase_uid UK
+        BOOLEAN is_verified
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    PATIENT_PROFILES {
+        UUID id PK
+        UUID user_id FK
+        VARCHAR display_name
+        VARCHAR relationship
+        DATE date_of_birth
+        VARCHAR timezone
+        TEXT allergies
+        TEXT medical_conditions
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    MEDICINES {
+        UUID id PK
+        UUID patient_profile_id FK
+        VARCHAR name
+        VARCHAR strength
+        VARCHAR dosage_form
+        NUMERIC stock_quantity
+        VARCHAR stock_unit
+        TEXT instructions
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    DOSE_SCHEDULES {
+        UUID id PK
+        UUID medicine_id FK
+        NUMERIC dose_amount
+        VARCHAR dose_unit
+        TIME scheduled_time
+        VARCHAR timezone
+        VARCHAR frequency_type
+        SMALLINT_ARRAY days_of_week
+        DATE start_date
+        DATE end_date
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    DOSE_LOGS {
+        UUID id PK
+        UUID dose_schedule_id FK
+        TIMESTAMPTZ scheduled_for
+        VARCHAR status
+        TIMESTAMPTZ taken_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    PRESCRIPTIONS {
+        UUID id PK
+        UUID patient_profile_id FK
+        TEXT file_key
+        VARCHAR original_filename
+        VARCHAR mime_type
+        BIGINT file_size_bytes
+        DATE prescription_date
+        TIMESTAMPTZ created_at
+    }
+
+    PHARMACIES {
+        UUID id PK
+        VARCHAR name
+        TEXT address
+        VARCHAR phone
+        NUMERIC latitude
+        NUMERIC longitude
+        BOOLEAN is_verified
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    PHARMACY_REVIEWS {
+        UUID id PK
+        UUID pharmacy_id FK
+        UUID user_id FK
+        SMALLINT rating
+        TEXT review_text
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    POSTS {
+        UUID id PK
+        UUID user_id FK
+        VARCHAR title
+        TEXT content
+        BOOLEAN is_published
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    COMMENTS {
+        UUID id PK
+        UUID post_id FK
+        UUID user_id FK
+        TEXT content
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    POST_REACTIONS {
+        UUID id PK
+        UUID post_id FK
+        UUID user_id FK
+        VARCHAR reaction_type
+        TIMESTAMPTZ created_at
+    }
+
+    NOTIFICATION_TOKENS {
+        UUID id PK
+        UUID user_id FK
+        TEXT token
+        VARCHAR platform
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    USERS ||--o{ PATIENT_PROFILES : manages
+
+    PATIENT_PROFILES ||--o{ MEDICINES : owns
+    PATIENT_PROFILES ||--o{ PRESCRIPTIONS : has
+
+    MEDICINES ||--o{ DOSE_SCHEDULES : has
+    DOSE_SCHEDULES ||--o{ DOSE_LOGS : records
+
+    USERS ||--o{ PHARMACY_REVIEWS : writes
+    PHARMACIES ||--o{ PHARMACY_REVIEWS : receives
+
+    USERS ||--o{ POSTS : authors
+    USERS ||--o{ COMMENTS : writes
+    USERS ||--o{ POST_REACTIONS : reacts
+
+    POSTS ||--o{ COMMENTS : contains
+    POSTS ||--o{ POST_REACTIONS : receives
+
+    USERS ||--o{ NOTIFICATION_TOKENS : registers
