@@ -29,3 +29,5 @@ Thumbs.db
 # Temporary
 tmp/
 temp/
+
+.env.backup.local
