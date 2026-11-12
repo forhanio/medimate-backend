@@ -1,6 +1,8 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
 const { query } = require('../database/query');
+const { emailSchema } = require('../validators/user.validator');
 
 const defaultDb = { query };
 
@@ -91,9 +93,63 @@ async function findUserByUsername(username, db = defaultDb) {
   return result.rows[0] ?? null;
 }
 
+/**
+ * Create or update a PostgreSQL profile for a verified Firebase user.
+ *
+ * Caller must obtain firebaseUid and email from a verified
+ * Firebase ID token, never from an untrusted request body.
+ *
+ * The unique firebase_uid constraint makes repeated and concurrent
+ * synchronization requests idempotent.
+ */
+async function syncFirebaseUser({
+  firebaseUid,
+  email,
+}, db = defaultDb) {
+  if (
+    typeof firebaseUid !== 'string' ||
+    !firebaseUid.trim() ||
+    firebaseUid.length > 128
+  ) {
+    throw new TypeError('Invalid Firebase UID');
+  }
+
+  const normalizedEmail = emailSchema.parse(email);
+
+  const username = `fb_${createHash('sha256')
+    .update(firebaseUid)
+    .digest('hex')
+    .slice(0, 32)}`;
+
+  const result = await db.query(
+    `
+    INSERT INTO public.users (
+      username,
+      email,
+      password_hash,
+      firebase_uid,
+      is_verified
+    )
+    VALUES ($1, $2, NULL, $3, TRUE)
+    ON CONFLICT (firebase_uid)
+    DO UPDATE SET
+      email = EXCLUDED.email,
+      is_verified = TRUE,
+      updated_at = NOW()
+    RETURNING ${USER_PUBLIC_COLUMNS}
+    `,
+    [username, normalizedEmail, firebaseUid]
+  );
+
+  return result.rows[0];
+}
+
 module.exports = {
   createUser,
   findUserById,
   findUserByEmail,
+
+
   findUserByUsername,
+  syncFirebaseUser,
 };
