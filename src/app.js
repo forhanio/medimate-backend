@@ -3,6 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 
 const healthRoutes = require('./routes/health.routes');
+const { authRoutes } = require('./routes/auth.routes');
 const notFound = require('./middleware/not-found.middleware');
 const errorHandler = require('./middleware/error.middleware');
 
@@ -15,6 +16,7 @@ app.use(cors());
 app.use(express.json({ limit: '100kb' }));
 
 app.use('/api/health', healthRoutes);
+app.use('/api/auth', authRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
