@@ -144,6 +144,21 @@ async function syncFirebaseUser({
   return result.rows[0];
 }
 
+
+async function findUserByFirebaseUid(firebaseUid, db = defaultDb) {
+  const result = await db.query(
+    `
+      SELECT ${USER_PUBLIC_COLUMNS}
+      FROM public.users
+      WHERE firebase_uid = $1
+      LIMIT 1
+    `,
+    [firebaseUid]
+  );
+
+  return result.rows[0] ?? null;
+}
+
 module.exports = {
   createUser,
   findUserById,
@@ -152,4 +167,5 @@ module.exports = {
 
   findUserByUsername,
   syncFirebaseUser,
+  findUserByFirebaseUid,
 };
