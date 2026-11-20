@@ -42,6 +42,7 @@ function createPrescriptionRouter({
   uploadEnabled = isLocalPrescriptionUploadEnabled(),
   uploadService,
   uploadLimiter,
+  storage,
 } = {}) {
   const router = express.Router();
 
@@ -49,12 +50,29 @@ function createPrescriptionRouter({
     findUser,
     findPatient,
     repository,
+    storage,
+  });
+
+  // SECURE_PRESCRIPTION_FILE_CACHE:
+  // Set privacy headers before Firebase authentication.
+  // Applies only to GET /:id/file, including 401/403 responses.
+  router.use((req, res, next) => {
+    if (
+      req.method === 'GET' &&
+      /^\/[^/]+\/file\/?$/.test(req.path)
+    ) {
+      res.set('Cache-Control', 'no-store');
+      res.set('X-Content-Type-Options', 'nosniff');
+    }
+
+    next();
   });
 
   router.use(authMiddleware);
 
   router.get('/', controller.list);
   router.get('/:id', controller.getById);
+  router.get('/:id/file', controller.getFile);
 
   // Default disabled. Only explicitly enabled local
   // development instances register this route.
