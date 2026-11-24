@@ -31,3 +31,13 @@ tmp/
 temp/
 
 .env.backup.local
+
+# MediMate private Firebase credentials
+firebase-service-account.json
+*service-account*.json
+*service_account*.json
+*serviceAccountKey*.json
+*firebase-adminsdk*.json
+*.pem
+*.p12
+*.pfx
