@@ -8,6 +8,7 @@ const {
   updateMedicineSchema,
   medicineIdSchema,
   stockQuantitySchema,
+  refillThresholdSchema,
   listMedicinesQuerySchema,
 } = require('../src/validators/medicine.validator');
 
@@ -67,6 +68,18 @@ test('Medicine validation', async (t) => {
       stockQuantitySchema.safeParse(1000000000).success,
       false
     );
+  });
+
+  await t.test('accepts a null or nonnegative refill threshold', () => {
+    assert.equal(refillThresholdSchema.safeParse(null).success, true);
+    assert.equal(refillThresholdSchema.safeParse(0).success, true);
+    assert.equal(refillThresholdSchema.safeParse(5.125).success, true);
+  });
+
+  await t.test('rejects invalid refill thresholds', () => {
+    assert.equal(refillThresholdSchema.safeParse(-1).success, false);
+    assert.equal(refillThresholdSchema.safeParse(1.1234).success, false);
+    assert.equal(refillThresholdSchema.safeParse(1000000000).success, false);
   });
 
   await t.test('rejects client supplied user_id', () => {

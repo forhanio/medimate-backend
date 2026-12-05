@@ -36,8 +36,14 @@ function createPatientController({
         });
       }
 
+      if (error?.code === '23503') {
+        return res.status(409).json({
+          success: false,
+          message: 'Patient profile conflicts with related medical records',
+        });
+      }
+
       if (
-        error?.code === '23503' ||
         error?.code === '23514' ||
         error?.code === '23502'
       ) {
@@ -168,11 +174,37 @@ function createPatientController({
     });
   }
 
+  async function removeFamilyMember(req, res) {
+    const id = validateId(req, res);
+    if (!id) return;
+
+    return withOwner(req, res, async (userId) => {
+      const deleted = await repository.deleteFamilyPatientForUser(
+        id,
+        userId
+      );
+
+      if (!deleted) {
+        return res.status(404).json({
+          success: false,
+          message: 'Family profile not found',
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Family profile deleted',
+        data: { id: deleted.id },
+      });
+    });
+  }
+
   return {
     create,
     list,
     getById,
     update,
+    removeFamilyMember,
   };
 }
 

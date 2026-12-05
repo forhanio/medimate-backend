@@ -89,6 +89,7 @@ describe('Firebase authentication middleware', () => {
     const context = createContext('Bearer valid-token');
 
     const middleware = createRequireAuth({
+      findAccountStatus: async () => null,
       verifyToken: async (token) => {
         assert.equal(token, 'valid-token');
 
@@ -130,6 +131,50 @@ describe('Firebase authentication middleware', () => {
 
     assert.equal(context.res.statusCode, 403);
     assert.equal(context.nextCalled, false);
+  });
+
+  it('blocks a suspended account after Firebase token verification', async () => {
+    const context = createContext('Bearer valid-token');
+    let statusLookups = 0;
+    const middleware = createRequireAuth({
+      verifyToken: async () => ({
+        uid: 'firebase-user-123',
+        email_verified: true,
+      }),
+      findAccountStatus: async (uid) => {
+        statusLookups += 1;
+        assert.equal(uid, 'firebase-user-123');
+        return 'SUSPENDED';
+      },
+    });
+
+    await middleware(context.req, context.res, context.next);
+
+    assert.equal(statusLookups, 1);
+    assert.equal(context.res.statusCode, 403);
+    assert.equal(context.res.body.message, 'Account access is suspended');
+    assert.equal(context.nextCalled, false);
+  });
+
+  it('fails closed when account status cannot be checked', async () => {
+    const context = createContext('Bearer valid-token');
+    const middleware = createRequireAuth({
+      verifyToken: async () => ({
+        uid: 'firebase-user-123',
+        email_verified: true,
+      }),
+      findAccountStatus: async () => {
+        throw new Error('private database details');
+      },
+    });
+
+    await middleware(context.req, context.res, context.next);
+
+    assert.equal(context.nextError.status, 503);
+    assert.equal(
+      context.nextError.message,
+      'Authentication service unavailable'
+    );
   });
 
   it('rejects expired Firebase token', async () => {

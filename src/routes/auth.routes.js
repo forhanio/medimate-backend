@@ -11,6 +11,11 @@ const {
   createSyncMe,
 } = require('../controllers/auth.controller');
 
+const {
+  availability,
+  updateUsername,
+} = require('../controllers/username.controller');
+
 const createAuthRouter = ({
   authMiddleware = requireAuth,
   syncUser,
@@ -24,6 +29,9 @@ const createAuthRouter = ({
     authMiddleware,
     createSyncMe({ syncUser }),
   );
+
+  router.get('/username-availability', availability);
+  router.patch('/username', authMiddleware, updateUsername);
 
   return router;
 };

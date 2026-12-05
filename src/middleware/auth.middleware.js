@@ -1,4 +1,7 @@
 const { getFirebaseAuth } = require('../config/firebase-admin');
+const {
+  findAccountStatusByFirebaseUid,
+} = require('../repositories/user.repository');
 
 const invalidTokenCodes = new Set([
   'auth/invalid-id-token',
@@ -12,6 +15,7 @@ const invalidTokenCodes = new Set([
 const createRequireAuth = ({
   verifyToken = (token) =>
     getFirebaseAuth().verifyIdToken(token, true),
+  findAccountStatus = findAccountStatusByFirebaseUid,
   requireVerifiedEmail = true,
 } = {}) => {
   return async (req, res, next) => {
@@ -55,6 +59,17 @@ const createRequireAuth = ({
           success: false,
           message: 'Email verification required',
         });
+      }
+
+      const accountStatus = await findAccountStatus(decodedToken.uid);
+      if (accountStatus === 'SUSPENDED') {
+        return res.status(403).json({
+          success: false,
+          message: 'Account access is suspended',
+        });
+      }
+      if (accountStatus !== null && accountStatus !== 'ACTIVE') {
+        return next(new Error('Invalid account moderation state'));
       }
 
       req.auth = {

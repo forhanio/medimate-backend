@@ -18,6 +18,7 @@ const validInput = {
   strength: '100 mg',
   dosage_form: 'Tablet',
   stock_quantity: 20,
+  refill_threshold: 5,
   stock_unit: 'tablets',
   instructions: null,
 };
@@ -27,6 +28,8 @@ function makeRecord(overrides = {}) {
     id: medicineId,
     ...validInput,
     stock_quantity: '20.000',
+    refill_threshold: '5.000',
+    refill_needed: false,
     is_active: true,
     created_at: '2026-11-12T00:00:00.000Z',
     updated_at: '2026-11-12T00:00:00.000Z',

@@ -1,15 +1,14 @@
 # MediMate Database Design Review
 
-Version: 0.1
-Status: Approved for migration prototyping,
-        not approved for production
+Version: 1.0
+Status: Schema design reference; production approval pending
 
 ## 1. Scope
 
 Database: PostgreSQL 18
-Core tables: 12
-ERD source: diagrams/medimate_erd.mmd
-Rendered diagram: diagrams/medimate_erd.svg
+Schema tables: migrations 001–007
+ERD source: ERD.md (relationships derived from migrations 001–007)
+Rendered diagram: Not verified in this workspace
 
 ## 2. Final Naming
 
@@ -33,6 +32,8 @@ Rendered diagram: diagrams/medimate_erd.svg
 - posts -> comments
 - posts -> post_reactions
 - users -> notification_tokens
+- users -> community_reports
+- community_reports -> admin_audit_log
 
 ## 4. Integrity Requirements
 
@@ -46,6 +47,8 @@ Rendered diagram: diagrams/medimate_erd.svg
 - Valid dose status and timestamp combinations.
 - Pharmacy ratings between 1 and 5.
 - One reaction per user per post.
+- Community reports retain moderator decisions without deleting content.
+- Admin audit rows are append-only for the application role.
 
 ## 5. Security Requirements
 
@@ -79,16 +82,18 @@ Rendered diagram: diagrams/medimate_erd.svg
 
 ## 8. Current Verification
 
-- ERD contains 12 entity definitions.
-- ERD contains 13 relationship definitions.
-- Mermaid CLI generated an SVG.
-- SVG passed XML parsing validation.
-- Visual inspection must be confirmed separately.
+- Migrations 001–007 exist in `database/migrations/`.
+- `ERD.md` summarizes their foreign-key relationships and still requires
+  maintainer/schema review.
+- Automated backend tests passed in the workspace; no live schema inspection,
+  production migration, backup/restore drill, or deployment was verified.
 
-## 9. Next Development Milestone
+## 9. Remaining Review
 
-Week 1 Day 5:
-Implement and test PostgreSQL migrations,
-constraints, indexes, and seed data.
+- Resolve the decisions in section 6.
+- Review the migration SQL against the actual target database.
+- Review database TLS, least-privilege roles, backups, retention, and restore
+  procedures before production.
 
-Do not treat this draft as production approval.
+Do not treat this schema reference or passing automated tests as production
+approval.

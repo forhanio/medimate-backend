@@ -6,6 +6,10 @@ const express = require('express');
 const { randomUUID } = require('node:crypto');
 
 const { pool } = require('../src/config/database');
+const {
+  assertCurrentDatabase,
+  getDisposableIntegrationDatabaseName,
+} = require('./helpers/integration-database');
 
 const {
   createRequireAuth,
@@ -44,17 +48,9 @@ test('Dose Log HTTP + real PostgreSQL transaction', {
   const token = randomUUID().replace(/-/g, '');
 
   try {
+    const expectedDatabase = getDisposableIntegrationDatabaseName();
     client = await pool.connect();
-
-    const database = await client.query(
-      'SELECT current_database() AS name'
-    );
-
-    assert.equal(
-      database.rows[0].name,
-      'medimate_dev',
-      'STOP: Refusing database writes outside medimate_dev'
-    );
+    await assertCurrentDatabase(client, expectedDatabase);
 
     await client.query('BEGIN');
     transactionOpen = true;

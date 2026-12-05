@@ -53,6 +53,10 @@ function fakeRepository() {
       id === patientId && userId === ownerId
         ? { ...samplePatient, ...data }
         : null,
+    deleteFamilyPatientForUser: async (id, userId) =>
+      id === patientId && userId === ownerId
+        ? { id }
+        : null,
   };
 }
 
@@ -187,6 +191,45 @@ test('Protected patient profile API', async (t) => {
 
       assert.equal(response.status, 200);
       assert.equal(body.data.display_name, 'Updated Patient');
+    });
+  });
+
+  await t.test('deletes an owned family profile', async () => {
+    const repo = fakeRepository();
+    repo.deleteFamilyPatientForUser = async (id, userId) =>
+      id === patientId && userId === ownerId ? { id } : null;
+
+    await withServer(options({ repository: repo }), async (url) => {
+      const response = await request(
+        url,
+        `/api/patients/${patientId}`,
+        'DELETE'
+      );
+      const body = await response.json();
+
+      assert.equal(response.status, 200);
+      assert.equal(body.data.id, patientId);
+    });
+  });
+
+  await t.test('protects linked family medical records from deletion', async () => {
+    const repo = fakeRepository();
+    repo.deleteFamilyPatientForUser = async () => {
+      const error = new Error('Foreign key restrict');
+      error.code = '23503';
+      throw error;
+    };
+
+    await withServer(options({ repository: repo }), async (url) => {
+      const response = await request(
+        url,
+        `/api/patients/${patientId}`,
+        'DELETE'
+      );
+      const body = await response.json();
+
+      assert.equal(response.status, 409);
+      assert.match(body.message, /related medical records/);
     });
   });
 

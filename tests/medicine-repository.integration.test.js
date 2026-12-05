@@ -6,6 +6,10 @@ const { randomUUID } = require('node:crypto');
 
 const { pool } = require('../src/config/database');
 const { withTransaction } = require('../src/database/transaction');
+const {
+  assertCurrentDatabase,
+  getDisposableIntegrationDatabaseName,
+} = require('./helpers/integration-database');
 
 const {
   createUser,
@@ -72,6 +76,7 @@ function medicineInput(patientId, overrides = {}) {
     strength: '100 mg',
     dosage_form: 'Tablet',
     stock_quantity: 20.5,
+    refill_threshold: 5,
     stock_unit: 'tablets',
     instructions: 'Synthetic test data only',
     ...overrides,
@@ -82,6 +87,9 @@ test('Medicine repository PostgreSQL integration', async (t) => {
   t.after(async () => {
     await pool.end();
   });
+
+  const expectedDatabase = getDisposableIntegrationDatabaseName();
+  await assertCurrentDatabase(pool, expectedDatabase);
 
   await t.test(
     'creates and lists medicines for an owned patient',
@@ -99,6 +107,8 @@ test('Medicine repository PostgreSQL integration', async (t) => {
         assert.equal(medicine.patient_profile_id, patient.id);
         assert.equal(medicine.name, 'Example Test Medicine');
         assert.equal(medicine.stock_quantity, '20.500');
+        assert.equal(medicine.refill_threshold, '5.000');
+        assert.equal(medicine.refill_needed, false);
         assert.equal(medicine.is_active, true);
 
         const medicines = await listMedicinesForPatient(
@@ -188,6 +198,7 @@ test('Medicine repository PostgreSQL integration', async (t) => {
           {
             name: 'Updated Example Medicine',
             stock_quantity: 9.125,
+            refill_threshold: 10,
           },
           client
         );
@@ -197,6 +208,8 @@ test('Medicine repository PostgreSQL integration', async (t) => {
           'Updated Example Medicine'
         );
         assert.equal(updated.stock_quantity, '9.125');
+        assert.equal(updated.refill_threshold, '10.000');
+        assert.equal(updated.refill_needed, true);
 
         const deactivated = await deactivateMedicineForUser(
           medicine.id,
@@ -205,6 +218,7 @@ test('Medicine repository PostgreSQL integration', async (t) => {
         );
 
         assert.equal(deactivated.is_active, false);
+        assert.equal(deactivated.refill_needed, false);
 
         const found = await findMedicineByIdForUser(
           medicine.id,
@@ -213,6 +227,7 @@ test('Medicine repository PostgreSQL integration', async (t) => {
         );
 
         assert.equal(found.is_active, false);
+        assert.equal(found.refill_needed, false);
       });
     }
   );
@@ -331,6 +346,50 @@ test('Medicine repository PostgreSQL integration', async (t) => {
           patient.id
         );
       });
+    }
+  );
+
+  await t.test(
+    'leaves refill alerts disabled when threshold is null',
+    async () => {
+      await rollbackAfter(async (client) => {
+        const { owner, patient } = await createFixture(client);
+        const medicine = await createMedicine(
+          owner.id,
+          medicineInput(patient.id, { refill_threshold: null }),
+          client
+        );
+
+        assert.equal(medicine.refill_threshold, null);
+        assert.equal(medicine.refill_needed, false);
+      });
+    }
+  );
+
+  await t.test(
+    'rejects a negative refill threshold using the database constraint',
+    async () => {
+      const databaseError = await rollbackAfter(async (client) => {
+        const { owner, patient } = await createFixture(client);
+
+        try {
+          await createMedicine(
+            owner.id,
+            medicineInput(patient.id, { refill_threshold: -1 }),
+            client
+          );
+        } catch (error) {
+          return error;
+        }
+
+        throw new Error('Expected refill threshold constraint rejection');
+      });
+
+      assert.equal(databaseError.code, '23514');
+      assert.equal(
+        databaseError.constraint,
+        'medicines_refill_threshold_nonnegative'
+      );
     }
   );
 });

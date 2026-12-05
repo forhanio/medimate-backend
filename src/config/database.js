@@ -3,6 +3,7 @@
 require('dotenv').config({ quiet: true });
 
 const { Pool } = require('pg');
+const { getDatabaseSslOptions } = require('./database-ssl');
 
 function requiredEnv(name) {
   const value = process.env[name];
@@ -48,7 +49,7 @@ function createDatabasePool() {
       5000
     ),
 
-    ssl: false,
+    ssl: getDatabaseSslOptions(),
     application_name: 'medimate_backend'
   });
 }

@@ -80,6 +80,7 @@ test('Dose Log final HTTP API contract', async t => {
   let authenticationCalls = 0;
 
   const authMiddleware = createRequireAuth({
+    findAccountStatus: async () => null,
     requireVerifiedEmail: true,
 
     verifyToken: async token => {

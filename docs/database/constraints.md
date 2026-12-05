@@ -1,7 +1,7 @@
 # MediMate Database Constraints and Security
 
-Version: 0.1
-Status: Design draft
+Version: 1.0
+Status: Migration-aligned reference; production schema review pending
 DBMS: PostgreSQL 18
 
 ## 1. Ownership Model
@@ -31,7 +31,7 @@ The backend must enforce authorization on every request.
 
 ### patient_profiles
 - Unique SELF profile per user.
-- Proposed PostgreSQL partial unique index:
+- Implemented in migration 001:
 
   CREATE UNIQUE INDEX one_self_profile_per_user
   ON patient_profiles (user_id)
@@ -55,6 +55,9 @@ The backend must enforce authorization on every request.
 
 ### medicines
 - stock_quantity >= 0
+- refill_threshold IS NULL OR refill_threshold >= 0
+- A refill alert is active when refill_threshold is non-null and
+  stock_quantity <= refill_threshold.
 
 ### dose_schedules
 - dose_amount > 0
@@ -78,6 +81,20 @@ The backend must enforce authorization on every request.
 ### post_reactions
 - reaction_type IN ('LIKE', 'DISLIKE')
 
+### community moderation
+- posts.moderation_status and comments.moderation_status are VISIBLE or HIDDEN.
+- community_reports.content_type is POST or COMMENT.
+- community_reports.status is OPEN, ACTIONED, or DISMISSED.
+- An open report requires resolution fields to remain NULL.
+- A resolved report requires a moderator UID and resolution timestamp.
+- Only one OPEN report per reporter/content pair.
+- Administrator audit action and target values are constrained by migration 006.
+- `users.account_status` is `ACTIVE` or `SUSPENDED`; migration 007 defaults
+  existing users to `ACTIVE`.
+- Migration 007 extends the append-only audit action/target constraints for
+  account suspension and restoration.
+- Audit rows cannot be updated, deleted, or truncated by the application role.
+
 ## 4. Foreign-Key Deletion Policies
 
 Medical history is protected from accidental deletion.
@@ -96,8 +113,8 @@ Medical history is protected from accidental deletion.
 - pharmacies -> pharmacy_reviews: RESTRICT
 - users -> notification_tokens: CASCADE
 
-Account deletion and community moderation require
-separate controlled workflows.
+Account deletion requires a separate controlled workflow. Community moderation
+uses soft hiding, authenticated reports, and administrator audit events.
 
 ## 5. Indexing Strategy
 
@@ -166,16 +183,16 @@ dedicated schedule_days table.
 - Complex recurring frequency patterns.
 - Dose rescheduling and timezone travel behavior.
 - Pharmacy verification workflow.
-- Community moderation and soft deletion.
+- User-account moderation and content retention duration.
 - Device-token lifecycle and rotation.
-- Privacy controls and audit logging.
+- Privacy controls and audit-log retention/export policy.
 
-## 10. Implementation Plan
+## 10. Implementation and release verification
 
-Day 4: Complete schema documentation and ERD.
-Day 5: Implement PostgreSQL migrations.
-Day 6: Connect Express API to PostgreSQL.
-Day 7: Test Flutter and backend communication.
-
-All proposed constraints must be verified with
-database migration tests before production usage.
+- Migrations 001–007 define the schema for the entities above.
+- Repository and API tests cover selected persistence and ownership behavior.
+- The ERD is documented in [`ERD.md`](ERD.md).
+- No live target database, production role configuration, or restore drill was
+  verified while updating this document.
+- Review the exact migration state, TLS settings, least-privilege roles,
+  backup/restore process, and retention policy before production use.

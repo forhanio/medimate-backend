@@ -11,6 +11,12 @@ const MEDICINE_COLUMNS = `
   m.strength,
   m.dosage_form,
   m.stock_quantity::text AS stock_quantity,
+  m.refill_threshold::text AS refill_threshold,
+  (
+    m.is_active
+    AND m.refill_threshold IS NOT NULL
+    AND m.stock_quantity <= m.refill_threshold
+  ) AS refill_needed,
   m.stock_unit,
   m.instructions,
   m.is_active,
@@ -23,6 +29,7 @@ const UPDATE_COLUMNS = Object.freeze({
   strength: 'strength',
   dosage_form: 'dosage_form',
   stock_quantity: 'stock_quantity',
+  refill_threshold: 'refill_threshold',
   stock_unit: 'stock_unit',
   instructions: 'instructions',
   is_active: 'is_active',
@@ -37,6 +44,7 @@ async function createMedicine(userId, data, db = defaultDb) {
         strength,
         dosage_form,
         stock_quantity,
+        refill_threshold,
         stock_unit,
         instructions
       )
@@ -47,7 +55,8 @@ async function createMedicine(userId, data, db = defaultDb) {
         $5,
         $6,
         $7,
-        $8
+        $8,
+        $9
       FROM public.patient_profiles AS p
       WHERE p.id = $1
         AND p.user_id = $2
@@ -60,6 +69,7 @@ async function createMedicine(userId, data, db = defaultDb) {
       data.strength ?? null,
       data.dosage_form ?? null,
       data.stock_quantity ?? 0,
+      data.refill_threshold ?? null,
       data.stock_unit,
       data.instructions ?? null,
     ]

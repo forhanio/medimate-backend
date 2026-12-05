@@ -16,6 +16,7 @@ const {
   listPatientsByUserId,
   findPatientByIdForUser,
   updatePatientForUser,
+  deleteFamilyPatientForUser,
 } = require('../src/repositories/patient.repository');
 
 function makeTestUser() {
@@ -191,6 +192,57 @@ test('Patient repository PostgreSQL integration', async (t) => {
       });
 
       assert.equal(error.code, '23505');
+    }
+  );
+
+  await t.test(
+    'deletes an owned family profile without linked medical records',
+    async () => {
+      await rollbackAfter(async (client) => {
+        const owner = await createUser(makeTestUser(), client);
+        const other = await createUser(makeTestUser(), client);
+        const self = await createPatient(
+          owner.id,
+          {
+            display_name: 'Owner Self Profile',
+            relationship: 'SELF',
+          },
+          client
+        );
+        const patient = await createPatient(
+          owner.id,
+          {
+            display_name: 'Empty Family Profile',
+            relationship: 'CHILD',
+          },
+          client
+        );
+
+        assert.equal(
+          await deleteFamilyPatientForUser(
+            self.id,
+            owner.id,
+            client
+          ),
+          null
+        );
+        assert.deepEqual(
+          await deleteFamilyPatientForUser(
+            patient.id,
+            other.id,
+            client
+          ),
+          null
+        );
+        assert.deepEqual(
+          await deleteFamilyPatientForUser(
+            patient.id,
+            owner.id,
+            client
+          ),
+          { id: patient.id }
+        );
+      });
     }
   );
 });

@@ -1,8 +1,8 @@
 # MediMate Database Data Dictionary
 
-Version: 0.1
+Version: 1.0
 DBMS: PostgreSQL 18
-Status: Logical design draft
+Status: Reference for schema migrations 001–007
 
 ## Design Conventions
 
@@ -23,20 +23,21 @@ Purpose: Authentication and account identity.
 | Column | Type | Constraint |
 |---|---|---|
 | id | UUID | PK |
-| username | VARCHAR(50) | NOT NULL, UNIQUE |
-| email | VARCHAR(255) | NOT NULL, UNIQUE |
+| username | VARCHAR(50) | NOT NULL, case-insensitive unique index |
+| email | VARCHAR(255) | NOT NULL, case-insensitive unique index |
 | password_hash | TEXT | NULLABLE |
 | firebase_uid | VARCHAR(128) | UNIQUE, NULLABLE |
 | is_verified | BOOLEAN | DEFAULT FALSE |
+| account_status | VARCHAR(16) | NOT NULL, DEFAULT 'ACTIVE'; ACTIVE or SUSPENDED |
 | created_at | TIMESTAMPTZ | NOT NULL |
 | updated_at | TIMESTAMPTZ | NOT NULL |
 
 Notes:
 - Passwords must never be stored in plaintext.
-- NULL password_hash supports future Firebase-only users.
+- NULL password_hash supports Firebase-authenticated users.
 - Firebase identities must be verified by the backend.
 - Username/email case-insensitive uniqueness is required.
-- Authentication strategy will be finalized in Week 2.
+- The current Flutter sign-in flow uses Firebase Authentication.
 
 ## 2. patient_profiles
 
@@ -74,6 +75,7 @@ Purpose: Store medicines assigned to patient profiles.
 | strength | VARCHAR(100) | NULLABLE |
 | dosage_form | VARCHAR(50) | NULLABLE |
 | stock_quantity | NUMERIC(12,3) | DEFAULT 0 |
+| refill_threshold | NUMERIC(12,3) | NULLABLE, nonnegative; NULL disables refill alert |
 | stock_unit | VARCHAR(30) | NOT NULL |
 | instructions | TEXT | NULLABLE |
 | is_active | BOOLEAN | DEFAULT TRUE |
@@ -83,6 +85,7 @@ Purpose: Store medicines assigned to patient profiles.
 Rules:
 - Every medicine belongs to exactly one profile.
 - Stock quantity must be nonnegative.
+- Low stock is reported when stock_quantity <= refill_threshold.
 - A medicine may have multiple schedules.
 - Medicine details are user-entered and require verification.
 
@@ -160,7 +163,7 @@ Rules:
 - Upload type, size and access must be validated.
 - Prescriptions are accessible only to authorized accounts.
 
-## Pending Supporting Tables
+## Supporting Tables (migration 004)
 
 - pharmacies
 - pharmacy_reviews
@@ -168,8 +171,6 @@ Rules:
 - comments
 - post_reactions
 - notification_tokens
-- medicine_stock_events (optional)
-- audit_logs (optional)
 
 ## Relationships
 
@@ -187,24 +188,28 @@ Rules:
 - Do not publish health information in community feeds.
 - Preserve relevant historical dose records.
 
-## Next Steps
+## Implementation and verification status
 
-1. Design supporting tables.
-2. Define indexes and foreign-key delete policies.
-3. Validate normalization and constraints.
-4. Create ERD diagram.
-5. Implement SQL migrations on Day 5.
+- Supporting pharmacy, review, community, and notification tables are defined
+  in migration 004.
+- See [`ERD.md`](ERD.md) for the foreign-key relationship overview.
+- This document is a source-level schema reference. It is not evidence that a
+  database has been migrated, reviewed against production data, or restored
+  from backup.
+- Confirm each listed column and constraint against the migration SQL before
+  relying on it in deployment or external documentation.
 
-## Supporting Tables — Draft v0.2
+## Supporting Table Details
 
 ### pharmacies
 - id: UUID, PK
 - name: VARCHAR(200), NOT NULL
 - address: TEXT, NOT NULL
+- city: VARCHAR(100), nullable
 - phone: VARCHAR(30), nullable
 - latitude: NUMERIC(10,7), nullable
 - longitude: NUMERIC(10,7), nullable
-- is_verified: BOOLEAN, default FALSE
+- is_active: BOOLEAN, default TRUE
 - created_at: TIMESTAMPTZ, NOT NULL
 - updated_at: TIMESTAMPTZ, NOT NULL
 
@@ -223,7 +228,6 @@ Rules:
 - user_id: UUID, FK -> users.id
 - title: VARCHAR(200), NOT NULL
 - content: TEXT, NOT NULL
-- is_published: BOOLEAN, default FALSE
 - created_at: TIMESTAMPTZ, NOT NULL
 - updated_at: TIMESTAMPTZ, NOT NULL
 
@@ -250,6 +254,48 @@ Rules:
 - platform: VARCHAR(20), NOT NULL
 - created_at: TIMESTAMPTZ, NOT NULL
 - updated_at: TIMESTAMPTZ, NOT NULL
+
+## Community moderation (migration 006)
+
+### community_reports
+- id: UUID, PK
+- reporter_user_id: UUID, FK -> users.id, RESTRICT
+- content_type: VARCHAR(16), POST or COMMENT
+- content_id: UUID, target checked by the API (polymorphic reference)
+- reason: VARCHAR(500), NOT NULL and nonblank
+- status: VARCHAR(16), OPEN, ACTIONED, or DISMISSED
+- resolution_note: VARCHAR(500), nullable
+- resolved_by_firebase_uid: VARCHAR(128), nullable until resolved
+- created_at / updated_at / resolved_at: TIMESTAMPTZ
+- At most one open report per user and content item.
+
+### admin_audit_log
+- id: UUID, PK
+- admin_firebase_uid: VARCHAR(128), nonblank verified allowlisted Firebase UID
+- action: HIDE_POST, RESTORE_POST, HIDE_COMMENT, RESTORE_COMMENT,
+  DISMISS_REPORT, SUSPEND_USER, or RESTORE_USER
+- target_type: POST, COMMENT, REPORT, or USER
+- target_id: UUID
+- report_id: UUID, nullable FK -> community_reports.id, RESTRICT
+- reason: VARCHAR(500), nullable moderator note
+- created_at: TIMESTAMPTZ, NOT NULL
+- Audit rows are append-only; migration 006 blocks UPDATE, DELETE, and TRUNCATE.
+
+The `posts` and `comments` tables gain `moderation_status`, defaulting to
+`VISIBLE`; hidden content is retained rather than deleted and excluded from
+community reads and writes.
+
+## Account moderation (migration 007)
+
+- `users.account_status`: `ACTIVE` or `SUSPENDED`; existing users receive the
+  `ACTIVE` default.
+- Account status changes are written to `admin_audit_log` using `SUSPEND_USER`
+  or `RESTORE_USER`.
+- A deferred constraint trigger rejects status transitions without the
+  matching audit action in the same transaction.
+- Authentication checks this status for each verified Firebase identity;
+  deploy migration 007 before deploying backend code that performs this
+  lookup.
 
 Security notes:
 - Notification tokens are sensitive credentials.

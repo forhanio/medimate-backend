@@ -4,6 +4,7 @@ require('dotenv').config();
 
 const app = require('./app');
 
+const { pool } = require('./config/database');
 const {
   checkPrescriptionStorageReady,
 } = require('./config/prescription-storage');
@@ -12,8 +13,23 @@ const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '127.0.0.1';
 
 async function startServer() {
-  // No HTTP listener is created until storage is ready.
+  // No listener is created until private storage is ready.
   await checkPrescriptionStorageReady();
+
+  // Preserve dev/staging startup behavior; production fails closed when the
+  // verified-TLS PostgreSQL connection cannot be established.
+  if (process.env.NODE_ENV === 'production') {
+    try {
+      await pool.query('SELECT 1');
+    } catch {
+      console.error(
+        'MediMate startup blocked: verified production database connection is not ready'
+      );
+      await pool.end();
+      process.exitCode = 1;
+      return;
+    }
+  }
 
   const server = app.listen(PORT, HOST, () => {
     console.log(

@@ -29,6 +29,7 @@ function makeApp() {
   app.use(express.json({ limit: '16kb' }));
 
   const authMiddleware = createRequireAuth({
+    findAccountStatus: async () => null,
     requireVerifiedEmail: true,
 
     verifyToken: async (token) => {

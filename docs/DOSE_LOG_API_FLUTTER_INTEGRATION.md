@@ -7,7 +7,7 @@
 - Transport: HTTP JSON
 - Base path: `/api/dose-schedules`
 - Scope: Record and retrieve dose outcomes
-- Backend test baseline: 513 passing tests
+- Backend test baseline at last workspace verification: 570 passing tests
 
 > This document describes the currently implemented API.
 > It is not a claim of production deployment approval.
@@ -639,8 +639,8 @@ npm test
 Verified baseline at documentation creation:
 
 ```text
-Tests: 513
-Passed: 513
+Tests: 570
+Passed: 570
 Failed: 0
 ```
 

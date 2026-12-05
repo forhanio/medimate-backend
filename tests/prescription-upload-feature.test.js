@@ -6,6 +6,7 @@ const express = require('express');
 
 const {
   isLocalPrescriptionUploadEnabled,
+  isPrescriptionUploadEnabled,
 } = require('../src/config/prescription-upload-feature');
 
 const {
@@ -217,6 +218,62 @@ test('upload flag allows explicit loopback development', () => {
     isLocalPrescriptionUploadEnabled(
       localOptions({ host: '::1' })
     ),
+    true
+  );
+});
+
+test('staging and production uploads are opt-in and ignore the local flag', () => {
+  for (const nodeEnv of ['staging', 'production']) {
+    assert.equal(
+      isPrescriptionUploadEnabled({
+        nodeEnv,
+        enabled: 'false',
+        localEnabled: 'true',
+        host: '127.0.0.1',
+      }),
+      false
+    );
+
+    assert.equal(
+      isPrescriptionUploadEnabled({
+        nodeEnv,
+        enabled: 'true',
+        localEnabled: 'false',
+        host: '0.0.0.0',
+      }),
+      true
+    );
+  }
+});
+
+test('development upload remains restricted to the existing local flag and loopback', () => {
+  assert.equal(
+    isPrescriptionUploadEnabled({
+      nodeEnv: 'development',
+      enabled: 'true',
+      localEnabled: 'false',
+      host: '127.0.0.1',
+    }),
+    false
+  );
+
+  assert.equal(
+    isPrescriptionUploadEnabled({
+      nodeEnv: 'development',
+      enabled: 'false',
+      localEnabled: 'true',
+      host: '0.0.0.0',
+    }),
+    false
+  );
+
+  assert.equal(
+    isPrescriptionUploadEnabled({
+      nodeEnv: 'development',
+      enabled: 'false',
+      localEnabled: 'true',
+      host: '127.0.0.1',
+    }),
     true
   );
 });

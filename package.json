@@ -5,6 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "test": "node --test",
+    "test:isolated": "bash scripts/test-isolated-postgres.sh",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },

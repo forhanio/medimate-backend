@@ -1,0 +1,196 @@
+# MediMate v1.0 — Project Status and Release Readiness
+
+**Last verified:** 2026-12-05  
+**Workspace:** Flutter Android client plus Node.js/Express API  
+**Release state:** Development/staging foundation; not approved for production
+
+This tracker distinguishes automated code evidence from live deployment and
+device acceptance. A passing test does not prove that the corresponding
+production service, Android build, or external provider is ready.
+
+## Architecture
+
+```text
+Flutter Android app
+  ├─ Firebase Authentication
+  ├─ HTTPS REST API (required for release; no verified release endpoint)
+  └─ Local Android dose reminders and refill alerts
+
+Node.js / Express API
+  ├─ Firebase Admin token verification
+  ├─ PostgreSQL 18
+  └─ Private prescription storage (local filesystem implementation)
+```
+
+The client and API are separate Git repositories in this workspace. The
+backend must resolve identity and ownership server-side; client-supplied user
+IDs are not authorization.
+
+## Current verification
+
+| Check | Result | What it establishes |
+|---|---|---|
+| Backend automated tests | **599 passed, 0 failed** | Latest `npm run test:isolated` created the disposable `medimate_integration_test` database on loopback with temporary credentials, applied migrations 001–007, ran the 9 medicine PostgreSQL integration tests first (9 passed), then admin moderation PostgreSQL integration (1 passed), followed by the unfiltered backend suite (599 passed). Includes a regression assertion that inactive low-stock medicines are not marked refill-needed. |
+| Local staging backend / device connectivity | **Unavailable** | Backend `package.json` exposes only `start` and `dev`; no staging launcher, matching Node process, or listener on port 5000 was found. Read-only `GET http://127.0.0.1:5000/api/health` returned no connection (`HTTP 000`). `adb reverse --list` is empty. App source falls back to `127.0.0.1:5000` only in debug and Android cleartext traffic is disabled; the installed APK's compiled API URL was not inspected. No backend was started because its default environment could target development resources. |
+| Disposable database migration verification | **Passed; temporary cluster removed** | Verified migration history `001`–`007`, nullable `numeric(12,3)` refill threshold and nonnegative-or-null constraint, preservation of a pre-existing medicine row, atomic failure on replay of one-shot migration 005, preservation of an existing post as visible under migration 006, existing users defaulting to `ACTIVE` under migration 007, rejection of an unaudited account-status change, and audit-log mutation restrictions. The script did not connect to `medimate_db`, `medimate_dev`, or `medimate_staging`; no existing database was queried or changed. |
+| Isolated PostgreSQL backup/restore drill | **Passed; synthetic data only** | `test:isolated` creates a custom-format dump inside the mode-`0700` temporary test root (umask `077`), verifies the archive, restores it into a second disposable database, and checks migration history plus synthetic medicine/post rows. This does not verify a hosted backup target or prescription-volume backup. |
+| Backend dependency audit | **0 vulnerabilities** | `npm audit` and production-only audit after lockfile remediation |
+| Production backend container | **Build/preflight passed** | Non-root image built; isolated no-network run correctly refused to start without PostgreSQL; no public port was opened |
+| Flutter static analysis | **No issues** | `flutter analyze` from `medimate_app` |
+| Flutter automated tests | **303 passed** | Latest `flutter test` from `medimate_app`; includes family profile navigation/refresh, prescription, refill, report patient switching/export, pharmacy review submission/conflict, map services, community comment/reaction/live-refresh, reminder bridge/service, AI, and admin workflows |
+| Focused feature acceptance suite | **235 passed** | Latest `flutter test test/features`; includes family add/edit-route refresh, selected-patient report/export, and pharmacy review submission/conflict acceptance tests |
+| TFLite evaluation-tool tests | **4 passed** | Standard-library tests validate the TFL3 identifier preflight, CSV validation, abstention accounting, and metric arithmetic using synthetic fixtures only |
+| Android staging debug Kotlin compilation | **Passed; not installed** | `:app:compileStagingDebugKotlin` compiled the native reminder bridge; no APK was installed or release-signed. |
+| Android native notification/alarm tests | **7 passed** | `:app:testStagingDebugUnitTest` with Robolectric covers Android 13 notification permission gating, refill notification deduplication/restock/re-alert, owner-switch and sign-out cleanup, dose alarm plan replacement, known-dose notification delivery, and boot receiver rescheduling. These are simulated platform tests, not device delivery checks. |
+| Flutter/Dart analysis and source hygiene | **Passed** | `flutter analyze`, `git diff --check` in both nested repositories, Python utility tests, and isolated PostgreSQL script syntax check |
+| Read-only security review | **No confirmed actionable findings in reviewed scope** | Reviewed authentication/authorization, migrations, database/audit controls, prescription handling, AI endpoints, and the added refill notification bridge. This is not a penetration test or verification of live deployment configuration. |
+| Local secret/signing configuration audit | **Workspace review complete; deployment review blocked** | Backend `.env` and Android signing properties are mode `0600` and git-ignored; the referenced keystore exists with mode `0600`. The workspace scan found Firebase client configuration only, not a service-account/private-key file. Staging Dart options and Android `google-services.json` match each other; production and staging client projects differ, while development `.env` is not staging-aligned. No secret values were printed. |
+| Android build configuration | **Inspected; release not built** | `staging` flavor has a separate application ID suffix. Both flavors currently use the same local `medimateRelease` signing configuration; confirm this is intentional before release. Local signing material is present, but no HTTPS API base URL is configured; no APK was built or installed. |
+| Android signing policy | **Current identity preserved; sharing requires release-owner confirmation** | Until an owner approves a different update path, preserve the existing keystore and certificate for both current application IDs; never generate or substitute a key during this work. Staging and production packages are distinct, but the shared signing configuration means release signing should remain with the authorized key custodian; do not copy the production key into staging CI or distribute it. A separate staging key would require explicit approval and an update-compatibility plan for already-installed staging builds. |
+| Staging backend runtime Firebase project | **Blocked / not independently verifiable** | The owner reports `medimate-staging-forhan` as the intended staging project ID, but no local staging backend process or approved HTTPS endpoint exists to verify its runtime identity. No secure synthetic-token harness is available. The development `.env` project ID is not staging evidence and was not changed. |
+| Live database permissions | **Not verified** | No existing database was queried. Isolated PostgreSQL tests verify app-role audit restrictions and the account-status audit trigger; staging role inheritance and privileges remain an operator preflight. |
+| Android device functional acceptance | **Not performed** | Read-only ADB checks found an attached Android API 33 device with both MediMate package IDs installed; `POST_NOTIFICATIONS` is granted to the staging package. No app was launched, installed, or modified and no data was touched. Permission UI, background delivery, reboot recovery, and OEM battery behavior still need an approved device run using the [procedure](../../medimate_app/docs/ANDROID_NOTIFICATION_DEVICE_ACCEPTANCE.md). |
+| HTTPS staging API / signed release APK | **Blocked** | The owner confirmed no approved HTTPS staging URL is available. No endpoint was invented or exposed, and no signed APK was built. |
+| Database migration applied to a live target | **Not verified** | Migration files exist; no live schema was queried |
+| Real development Firebase token rejected by staging API | **Blocked** | Local Firebase Admin/auth tests passed 13/13, including refusal to reuse an Admin app across project IDs. The owner confirmed no HTTPS endpoint; no secure synthetic-token harness is available and the live check is not authorized. Follow the [identity and rejection procedure](STAGING_FIREBASE_IDENTITY_ACCEPTANCE.md) when these prerequisites exist. |
+| Production PostgreSQL TLS startup gate | **Code/test verified; live handshake not verified** | Production requires certificate-validated TLS and probes the database before listening; no hosted database was available |
+
+The user previously reported a 7/7 device checklist; its functional checks
+were not repeated in this session and are not counted as current verification.
+
+## Feature inventory
+
+Status labels distinguish implementation evidence from release acceptance:
+`TESTED` means current local automated evidence passed; `IMPLEMENTED` means
+code exists without sufficient automated evidence; `PARTIAL` means some
+acceptance conditions remain; `BLOCKED` means a real external asset or service
+is missing; `NOT IMPLEMENTED` means no working module exists. Passing a local
+test does not establish live deployment or device acceptance.
+
+| # | Feature | Current evidence/status |
+|---:|---|---|
+| 1 | Firebase login / registration | **TESTED** — Firebase-backed auth routes and client flows have local automated coverage; real staging identity acceptance remains separate. |
+| 2 | Email verification | **TESTED** — backend enforcement and Flutter routing/verification flows have automated coverage. |
+| 3 | User profile / account sync | **TESTED** — account sync and profile ownership paths are covered locally. |
+| 4 | Unique username / availability | **PARTIAL** — API availability and atomic claim paths exist; Android duplicate/race E2E is not verified. |
+| 5 | Patient profile management | **TESTED** — API ownership and patient CRUD paths have backend/Flutter coverage. |
+| 6 | Family member management | **PARTIAL** — shared patient CRUD, family filtering, delete confirmation and linked-record rejection are covered by widget/API tests; connected-device acceptance remains. |
+| 7 | Medicine CRUD | **TESTED** — repository/API and Flutter list/form flows are covered locally. |
+| 8 | Medicine stock tracking | **TESTED** — PostgreSQL quantity/validation tests and Flutter quantity rendering are covered. |
+| 9 | Prescription management | **PARTIAL** — metadata, authenticated upload/read APIs, picker, viewer, and document handling are tested locally; live durable-storage E2E is gated. |
+| 10 | Prescription storage | **PARTIAL** — private filesystem implementation is tested; hosted volume encryption and coordinated backup/restore are unverified. |
+| 11 | Daily / weekly schedules | **TESTED** — schedule API, timezone, recurrence, and occurrence-planning tests pass locally. |
+| 12 | Taken / missed / skipped dose logging | **TESTED** — transactional persistence, duplicate/concurrency, and outcome contracts are covered. |
+| 13 | Medication history | **TESTED** — history API/model and dose-log behavior have automated coverage; device acceptance remains. |
+| 14 | Medication reminders | **PARTIAL** — bounded planner, sync-plan and MethodChannel contract tests, Android `AlarmManager` bridge, permission request, and reboot restore are covered by Dart and Robolectric tests; actual permission UI, background delivery, and reboot behavior are not device-verified. |
+| 15 | Refill alerts | **PARTIAL** — threshold API, low-stock banner, and deduplicated generic Android notification flow on successful medicine-list sync are implemented/tested; inactive medicines are excluded. Robolectric verifies permission gating, deduplication, restock/re-alert, owner switching, and sign-out cleanup; real-device delivery remains unverified. |
+| 16 | Nearby pharmacy discovery | **PARTIAL** — local discovery dataset/API and OSM/map service code have tests; data quality, location permission, service availability, and device UX remain. |
+| 17 | Pharmacy reviews / ratings | **PARTIAL** — Flutter pharmacy detail/review submission and duplicate-review conflict flows, backend routes, and model/API behavior have local automated coverage; staging data and device acceptance remain. |
+| 18 | Community posts / comments / reactions | **PARTIAL** — backend CRUD/reaction tests, Flutter feed pagination, comment/reaction widget flow, SSE-triggered refresh, report flow, and admin moderation are covered locally; live server/device acceptance remains. |
+| 19 | Reports / outcomes | **PARTIAL** — aggregation, export, model validation, and report-screen rendering are tested; device visual acceptance and user export acceptance remain. |
+| 20 | Maps | **PARTIAL** — OSM map/search and external Maps launch code are tested locally; production key restrictions, provider terms, and device/location acceptance remain. |
+| 21 | AI Health Assistant | **PARTIAL** — authenticated consent flow and mocked provider-contract tests exist; provider/privacy approval and clinician safety evaluation are blocked. See [AI acceptance protocol](AI_HEALTH_ASSISTANT_ACCEPTANCE.md). |
+| 22 | TFLite medicine recognition | **BLOCKED / NOT IMPLEMENTED** — inference is absent because no licensed model, dataset, label contract, or preprocessing specification exists. Artifact preflight and prediction-scoring tooling are unit-tested; no accuracy is claimed. See [TFLite acceptance protocol](TFLITE_MODEL_ACCEPTANCE.md). |
+| 23 | Admin dashboard | **PARTIAL** — allowlisted reports/account moderation, protected-admin checks, append-only audit, and a database guard against unaudited account changes are tested; deployed allowlist and device acceptance remain. |
+| 24 | Release / hosting / security / CI | **PARTIAL / BLOCKED** — local config and disposable DB checks exist; HTTPS hosting, live TLS/permissions, backup restore, signed release APK, and production CI remain. |
+
+## v1.0 release checklist
+
+Only items with evidence from this verification are marked complete.
+
+| # | Acceptance item | Status | Evidence / next action |
+|---:|---|---|---|
+| 1 | Development Firebase token rejected by staging API | **Not verified** | Run with a real development ID token against the deployed staging API; expect HTTP 401. Do not treat the config guard unit test as this check. |
+| 2 | Environment / secret review complete | **In progress** | Local ignored `.env`/signing-file permissions and current workspace secret patterns were reviewed without printing values. Repository history, deployment secret store, live database roles, CORS allowlist, distributed rate limits, and TLS config still require maintainer/deployment review. |
+| 3 | PostgreSQL backup and restore tested | **Partial** | Synthetic disposable-database dump/restore passed. A staging backup target, protected retention, restore drill with an approved staging backup, and private prescription-volume backup remain unverified. |
+| 4 | Stable HTTPS backend with access controls | **Blocked** | Choose/provision a stable host, TLS, firewall/proxy policy, health monitoring, and database access controls. |
+| 5 | Patient and medicine workflows tested on device | **Not verified** | Run create/read/update/delete and ownership cases on a connected Android device. |
+| 6 | Dose schedule and log tested on device | **Not verified** | Exercise daily/weekly schedules, timezones, outcomes, and history on device. |
+| 7 | Prescription upload/download full flow verified | **Not verified** | Staging/production upload has a separate opt-in; validate the durable private volume, backup/restore, and owner-only live flow before enabling it. |
+| 8 | Notifications, reports, and pharmacy scope accepted | **Not verified** | Perform device checks and explicitly sign off v1.0 scope; test background/reboot/permission behavior. |
+| 9 | Signed staging release APK created | **Not verified** | Build with approved signing material; no APK was generated in this verification. |
+| 10 | Staging Firebase project verified in release build | **Not verified** | Confirm app and backend Firebase project IDs match using actual staging credentials/tokens. |
+| 11 | Release APK uses the real HTTPS API | **Blocked** | Supply a deployed HTTPS API URL and build with `MEDIMATE_API_BASE_URL`. |
+| 12 | Final Android smoke tests pass | **Not verified** | A device is attached, but smoke tests need the real HTTPS API and were not run. |
+| 13 | README and environment setup guide updated | **Complete** | Backend and Flutter READMEs now describe the actual structure, commands, and known release limits. |
+| 14 | API documentation and database ERD reviewed | **In progress** | Migrations 006–007, community reports, account moderation, and audit records are documented; the ERD still needs maintainer review. |
+| 15 | Git changes reviewed and release tagged | **Not complete** | Both nested Git worktrees contain pre-existing uncommitted changes. Review and tag only after maintainers approve the combined diff. |
+| 16 | Demo guide and final project report prepared | **Not complete** | Prepare after device acceptance; include only reproducible evidence and known limitations. |
+
+**Verified release checklist total: 1/16.** This is not a feature-completion
+percentage.
+
+## Recommended remaining work
+
+### Release blockers
+
+1. Provision HTTPS staging API and confirm staging Firebase project alignment.
+2. Execute the real cross-project token rejection test; capture sanitized
+   status-code evidence only.
+3. Complete deployment secret/network review and database/storage
+   backup-restore drill.
+4. Verify the durable private volume and owner-only prescription upload and
+   download against the actual staging API.
+5. Produce a signed staging APK using approved local signing material after
+   the real HTTPS API URL is available.
+6. Run Android smoke tests for auth, patient/medicine, dose history,
+   prescriptions, notifications, reports, pharmacy, and community.
+7. Review existing Git changes as a maintainer and create the release tag only
+   after approval.
+
+### v1.0 functional closure
+
+- Username registration/claim E2E and duplicate/race behavior.
+- Family member add/edit/delete acceptance.
+- Reminder delivery, permissions, background execution, and reboot behavior.
+- Device-test refill permission, delivery, deduplication, and restock/re-alert
+  behavior; explicitly accept or defer this v1.0 workflow.
+- Pharmacy data quality, location permission, maps key restrictions, and
+  reviews UX.
+- Community live-update behavior and device acceptance; the local reporting and moderator action workflow is implemented and tested.
+- Report date filters, chart readability, empty/error states, and export scope.
+
+### Advanced features and external dependencies
+
+- **AI Health Assistant:** local feature and API contract tests exist. It
+  remains partial until an approved provider/model is configured and real
+  safety/privacy acceptance is completed. Provider credentials were not
+  available during this verification.
+- **TFLite medicine recognition:** blocked until a genuine model and dataset
+  with usage rights and evaluation labels are supplied. Do not report medicine
+  identification without validated inference and accuracy evidence.
+- **Admin dashboard:** partial. The allowlist-protected dashboard supports
+  community report review, hide/dismiss/restore actions, account search and
+  suspend/restore, protected administrator accounts, and append-only audit
+  records. Local backend, disposable PostgreSQL, and Flutter widget tests
+  cover the account flow; deployed administrator allowlist configuration and
+  device acceptance remain unverified.
+- Advanced analytics, multimedia education, and CI/CD remain separate
+  implementation workstreams.
+
+## Safe release commands
+
+Run commands from the correct nested project; there is no top-level Git or
+package root in this workspace.
+
+```bash
+cd medimate_backend && npm test
+cd medimate_app && flutter analyze
+cd medimate_app && flutter test
+```
+
+Only after a real HTTPS staging API and approved signing configuration are
+available:
+
+```bash
+cd medimate_app
+flutter build apk \
+  --flavor staging \
+  --target lib/main_staging.dart \
+  --release \
+  --dart-define=MEDIMATE_API_BASE_URL=https://YOUR_STAGING_HOST
+```
+
+Do not substitute a placeholder URL for the final APK. Android signing keys,
+local environment files, and Firebase credentials must stay out of source
+control and logs.

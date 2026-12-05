@@ -5,6 +5,10 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
 const { pool } = require('../src/config/database');
+const {
+  assertCurrentDatabase,
+  getDisposableIntegrationDatabaseName,
+} = require('./helpers/integration-database');
 
 const {
   recordDoseOutcomeForUser,
@@ -12,9 +16,8 @@ const {
   '../src/repositories/dose-log-write.repository'
 );
 
-const EXPECTED_DB = 'medimate_dev';
-
 test('Dose log write: real PostgreSQL integration', async (t) => {
+  const expectedDatabase = getDisposableIntegrationDatabaseName();
   const client = await pool.connect();
   let transactionStarted = false;
 
@@ -48,15 +51,7 @@ test('Dose log write: real PostgreSQL integration', async (t) => {
   }
 
   try {
-    const database = await client.query(
-      'SELECT current_database() AS name'
-    );
-
-    assert.equal(
-      database.rows[0].name,
-      EXPECTED_DB,
-      'Refusing to write outside medimate_dev'
-    );
+    await assertCurrentDatabase(client, expectedDatabase);
 
     // Confirm required database schema before writing.
     const schema = await client.query(`

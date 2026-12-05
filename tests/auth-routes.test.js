@@ -21,7 +21,10 @@ const requestAuth = async ({
   app.use(
     '/api/auth',
     createAuthRouter({
-      authMiddleware: createRequireAuth({ verifyToken }),
+      authMiddleware: createRequireAuth({
+        verifyToken,
+        findAccountStatus: async () => null,
+      }),
     })
   );
 

@@ -5,12 +5,15 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
 const { pool } = require('../src/config/database');
+const {
+  assertCurrentDatabase,
+  getDisposableIntegrationDatabaseName,
+} = require('./helpers/integration-database');
 
 const {
   recordDoseOutcomeForUser,
 } = require('../src/repositories/dose-log-write.repository');
 
-const DATABASE = 'medimate_dev';
 const OCCURRENCE = '2030-01-15T02:00:00.000Z';
 
 const sleep = (ms) =>
@@ -41,16 +44,10 @@ test('real PostgreSQL concurrent dose writes', {
 
   let connectionA;
   let connectionB;
+  const expectedDatabase = getDisposableIntegrationDatabaseName();
 
   async function assertDevelopmentDatabase(client) {
-    const result = await client.query(
-      'SELECT current_database() AS name'
-    );
-    assert.equal(
-      result.rows[0].name,
-      DATABASE,
-      'Refusing database writes outside medimate_dev'
-    );
+    await assertCurrentDatabase(client, expectedDatabase);
   }
 
   try {

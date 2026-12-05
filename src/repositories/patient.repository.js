@@ -135,9 +135,29 @@ async function updatePatientForUser(
   return result.rows[0] ?? null;
 }
 
+async function deleteFamilyPatientForUser(
+  patientId,
+  userId,
+  db = defaultDb
+) {
+  const result = await db.query(
+    `
+      DELETE FROM public.patient_profiles
+      WHERE id = $1
+        AND user_id = $2
+        AND relationship <> 'SELF'
+      RETURNING id
+    `,
+    [patientId, userId]
+  );
+
+  return result.rows[0] ?? null;
+}
+
 module.exports = {
   createPatient,
   listPatientsByUserId,
   findPatientByIdForUser,
   updatePatientForUser,
+  deleteFamilyPatientForUser,
 };

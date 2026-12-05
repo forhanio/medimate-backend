@@ -48,3 +48,22 @@ test('Firebase Admin initializes for MediMate development project', () => {
     }
   }
 });
+
+test('Firebase Admin refuses to reuse an app configured for another project', () => {
+  const previous = process.env.FIREBASE_PROJECT_ID;
+
+  try {
+    process.env.FIREBASE_PROJECT_ID = 'medimate-staging-forhan';
+
+    assert.throws(
+      () => getFirebaseApp(),
+      /Existing Firebase Admin app uses a different project/
+    );
+  } finally {
+    if (previous === undefined) {
+      delete process.env.FIREBASE_PROJECT_ID;
+    } else {
+      process.env.FIREBASE_PROJECT_ID = previous;
+    }
+  }
+});

@@ -19,11 +19,14 @@ const stockQuantitySchema = z
     'Stock quantity must have at most 3 decimal places'
   );
 
+const refillThresholdSchema = stockQuantitySchema.nullable();
+
 const medicineFields = {
   name: z.string().trim().min(1).max(200),
   strength: optionalText(100),
   dosage_form: optionalText(50),
   stock_quantity: stockQuantitySchema,
+  refill_threshold: refillThresholdSchema,
   stock_unit: z.string().trim().min(1).max(30),
   instructions: optionalText(5000),
   is_active: z.boolean(),
@@ -35,6 +38,7 @@ const createMedicineSchema = z.strictObject({
   strength: medicineFields.strength.optional(),
   dosage_form: medicineFields.dosage_form.optional(),
   stock_quantity: medicineFields.stock_quantity.default(0),
+  refill_threshold: medicineFields.refill_threshold.optional(),
   stock_unit: medicineFields.stock_unit,
   instructions: medicineFields.instructions.optional(),
 });
@@ -45,6 +49,7 @@ const updateMedicineSchema = z
     strength: medicineFields.strength.optional(),
     dosage_form: medicineFields.dosage_form.optional(),
     stock_quantity: medicineFields.stock_quantity.optional(),
+    refill_threshold: medicineFields.refill_threshold.optional(),
     stock_unit: medicineFields.stock_unit.optional(),
     instructions: medicineFields.instructions.optional(),
     is_active: medicineFields.is_active.optional(),
@@ -61,6 +66,7 @@ const listMedicinesQuerySchema = z.strictObject({
 module.exports = {
   medicineIdSchema,
   stockQuantitySchema,
+  refillThresholdSchema,
   createMedicineSchema,
   updateMedicineSchema,
   listMedicinesQuerySchema,

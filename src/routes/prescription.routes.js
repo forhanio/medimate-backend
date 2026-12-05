@@ -31,7 +31,7 @@ const {
 } = require('../config/prescription-storage');
 
 const {
-  isLocalPrescriptionUploadEnabled,
+  isPrescriptionUploadEnabled,
 } = require('../config/prescription-upload-feature');
 
 function createPrescriptionRouter({
@@ -39,7 +39,7 @@ function createPrescriptionRouter({
   findUser,
   findPatient,
   repository,
-  uploadEnabled = isLocalPrescriptionUploadEnabled(),
+  uploadEnabled = isPrescriptionUploadEnabled(),
   uploadService,
   uploadLimiter,
   storage,
@@ -74,8 +74,8 @@ function createPrescriptionRouter({
   router.get('/:id', controller.getById);
   router.get('/:id/file', controller.getFile);
 
-  // Default disabled. Only explicitly enabled local
-  // development instances register this route.
+  // Upload routes stay absent unless the environment-specific
+  // feature flag and its storage prerequisites are configured.
   if (uploadEnabled === true) {
     const service = uploadService ??
       createPrescriptionUploadService({

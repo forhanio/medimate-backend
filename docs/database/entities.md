@@ -3,7 +3,7 @@
 ## Database
 - DBMS: PostgreSQL 18
 - Project: MediMate
-- Status: Draft v0.1
+- Status: Schema reference for migrations 001–007
 - Architecture: Relational Database
 
 ## Core Entities
@@ -45,6 +45,12 @@ Stores post likes and dislikes.
 ### 12. notification_tokens
 Stores device push notification tokens.
 
+### 13. community_reports
+Stores authenticated reports against community posts or comments.
+
+### 14. admin_audit_log
+Stores append-only administrator moderation actions.
+
 ## Key Business Rules
 
 1. A user may manage multiple family members.
@@ -58,11 +64,18 @@ Stores device push notification tokens.
 8. Sensitive health data must not be publicly exposed.
 9. Reminder calculations must consider timezones.
 10. Medical records must enforce account authorization.
+11. Community reports do not delete the reported content.
+12. Administrator moderation changes are recorded in an append-only audit log.
 
-## Next Steps
+## Implementation and verification status
 
-- Define columns and data types.
-- Define primary and foreign keys.
-- Create ERD.
-- Review database normalization.
-- Write PostgreSQL migrations.
+- User, profile, medicine, prescription, schedule, dose-log, pharmacy, review,
+  community, and notification tables are defined in migrations 001–004.
+- Refill thresholds are added in migration 005. Community reports, soft-hide
+  state, and append-only admin audit events are added in migration 006.
+- Account suspension state and the expanded administrator audit actions are
+  added in migration 007; existing accounts default to ACTIVE.
+- See [`ERD.md`](ERD.md) for a migration-derived relationship diagram.
+- Migration files and passing automated tests do not establish that a target
+  database has been migrated or that a live restore has been tested.
+- Review the migration SQL and actual target schema before production use.

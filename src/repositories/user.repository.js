@@ -159,6 +159,30 @@ async function findUserByFirebaseUid(firebaseUid, db = defaultDb) {
   return result.rows[0] ?? null;
 }
 
+async function findAccountStatusByFirebaseUid(firebaseUid, db = defaultDb) {
+  const result = await db.query(
+    `SELECT account_status
+     FROM public.users
+     WHERE firebase_uid = $1
+     LIMIT 1`,
+    [firebaseUid]
+  );
+  return result.rows[0]?.account_status ?? null;
+}
+
+
+async function claimUsername(firebaseUid, username, db = defaultDb) {
+  const result = await db.query(
+    `UPDATE public.users
+     SET username = $2, updated_at = NOW()
+     WHERE firebase_uid = $1
+     RETURNING ${USER_PUBLIC_COLUMNS}`,
+    [firebaseUid, username]
+  );
+
+  return result.rows[0] ?? null;
+}
+
 module.exports = {
   createUser,
   findUserById,
@@ -166,6 +190,8 @@ module.exports = {
 
 
   findUserByUsername,
+  claimUsername,
   syncFirebaseUser,
   findUserByFirebaseUid,
+  findAccountStatusByFirebaseUid,
 };
