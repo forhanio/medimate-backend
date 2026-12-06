@@ -54,6 +54,29 @@ a CA already trusted by the runtime; when used, it must be an absolute path to
 a mounted CA certificate. The API validates the server certificate chain and
 hostname. It fails startup for a production TLS downgrade or invalid CA path.
 
+### Render/Supabase DNS blocker
+
+An `error_code=DNS` log means the configured `DB_HOST` could not be resolved.
+It does not mean TLS must be disabled. In the Render dashboard:
+
+1. Open the MediMate production web service.
+2. Open **Environment**.
+3. Set `DB_HOST` to the exact PostgreSQL hostname from the approved Supabase
+   project's **Connect** page. Do not include `postgresql://`, a database name,
+   port, query parameters, quotes, or a path.
+4. Set `DB_PORT` to the port shown for that exact Supabase connection method.
+5. Set `DB_SSL_MODE=verify-full`. Do not set `disable` or remove certificate
+   validation.
+6. Keep `DB_NAME`, `DB_USER`, and `DB_PASSWORD` set to the matching approved
+   Supabase database values. Secrets must remain in Render's secret
+   environment fields, not in source or logs.
+7. Save changes and redeploy. If the direct and pooler hostnames differ, use
+   only the hostname shown for the connection mode selected in Supabase; do
+   not guess or substitute another project's host.
+8. The first valid verification result must show the API starting, not the
+   `DNS` code. Confirm Supabase DNS and network policy from the provider
+   dashboard if a copied provider hostname still does not resolve.
+
 Configure Firebase Admin Application Default Credentials through workload
 identity or the hosting provider's secret integration. Do not bake service
 account JSON into the image, repository, environment documentation, or logs.
