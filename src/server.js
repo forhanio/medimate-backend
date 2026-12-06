@@ -21,9 +21,24 @@ async function startServer() {
   if (process.env.NODE_ENV === 'production') {
     try {
       await pool.query('SELECT 1');
-    } catch {
+    } catch (error) {
+      const allowedCodes = new Set([
+        '28P01', '28000', '3D000', '42501',
+        'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT',
+        'ECONNREFUSED', 'ENETUNREACH',
+        'ERR_TLS_CERT_ALTNAME_INVALID',
+        'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+        'SELF_SIGNED_CERT_IN_CHAIN',
+        'CERT_HAS_EXPIRED'
+      ]);
+
+      const code = allowedCodes.has(error?.code)
+        ? error.code
+        : 'OTHER';
+
       console.error(
-        'MediMate startup blocked: verified production database connection is not ready'
+        'MediMate startup blocked: verified production database connection is not ready',
+        'error_code=' + code
       );
       await pool.end();
       process.exitCode = 1;
