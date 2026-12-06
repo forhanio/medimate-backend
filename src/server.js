@@ -32,9 +32,36 @@ async function startServer() {
         'CERT_HAS_EXPIRED'
       ]);
 
-      const code = allowedCodes.has(error?.code)
+      const details = [
+        error?.code,
+        error?.message,
+        error?.cause?.code,
+        error?.cause?.message,
+      ].filter((value) => typeof value === 'string')
+        .join(' ')
+        .toLowerCase();
+
+      let code = allowedCodes.has(error?.code)
         ? error.code
         : 'OTHER';
+
+      if (code === 'OTHER') {
+        if (/altname|hostname mismatch|does not match/.test(details)) {
+          code = 'TLS_HOSTNAME';
+        } else if (/certificate|self.signed|unable.to.verify|issuer/.test(details)) {
+          code = 'TLS_CERTIFICATE';
+        } else if (/password authentication|invalid password|28p01/.test(details)) {
+          code = 'AUTH_PASSWORD';
+        } else if (/tenant or user not found|invalid user/.test(details)) {
+          code = 'POOLER_USER';
+        } else if (/getaddrinfo|enotfound|eai_again/.test(details)) {
+          code = 'DNS';
+        } else if (/timeout|timed out|etimedout/.test(details)) {
+          code = 'TIMEOUT';
+        } else if (/connect|econnreset|econnrefused|socket/.test(details)) {
+          code = 'CONNECTION';
+        }
+      }
 
       console.error(
         'MediMate startup blocked: verified production database connection is not ready',
