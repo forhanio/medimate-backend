@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test",
     "test:isolated": "bash scripts/test-isolated-postgres.sh",
+    "demo:local": "node scripts/start-local-demo.js",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },

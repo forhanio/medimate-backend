@@ -179,8 +179,15 @@ synthetic and are not model results. See
 ```bash
 npm run test:isolated
 npm audit
-npm start
+npm run demo:local
 ```
+
+`npm run demo:local` starts a loopback-only local development API after
+checking the development Firebase identity, local `medimate_dev` database,
+PostgreSQL 18, migration history 001–007, and disabled prescription uploads.
+It does not run migrations or connect to staging/production. See the
+[local demo guide](docs/LOCAL_DEMO.md) for private local setup and Android
+emulator/device connection instructions.
 
 `npm run test:isolated` creates a temporary loopback-only PostgreSQL cluster,
 uses a dedicated application role, applies migrations 001-007 only to its
