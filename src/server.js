@@ -20,6 +20,29 @@ async function startServer() {
   // verified-TLS PostgreSQL connection cannot be established.
   if (process.env.NODE_ENV === 'production') {
     try {
+      // Temporary safe cloud DNS diagnostic.
+      const expectedHost =
+        'aws-1-ap-southeast-2.pooler.supabase.com';
+      const configuredHost = process.env.DB_HOST || '';
+
+      console.log(
+        'CLOUD_DB_HOST_EXACT=' +
+        (configuredHost === expectedHost ? 'YES' : 'NO')
+      );
+
+      try {
+        const dns = require('node:dns').promises;
+        await dns.lookup(configuredHost, { family: 4 });
+        console.log('CLOUD_DB_DNS=PASS');
+      } catch (dnsError) {
+        const allowed = ['ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH'];
+        console.log(
+          'CLOUD_DB_DNS=' +
+          (allowed.includes(dnsError?.code)
+            ? dnsError.code : 'FAILED_OTHER')
+        );
+      }
+
       await pool.query('SELECT 1');
     } catch (error) {
       const allowedCodes = new Set([
