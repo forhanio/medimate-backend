@@ -20,29 +20,6 @@ async function startServer() {
   // verified-TLS PostgreSQL connection cannot be established.
   if (process.env.NODE_ENV === 'production') {
     try {
-      // Temporary safe cloud DNS diagnostic.
-      const expectedHost =
-        'aws-1-ap-southeast-2.pooler.supabase.com';
-      const configuredHost = process.env.DB_HOST || '';
-
-      console.log(
-        'CLOUD_DB_HOST_EXACT=' +
-        (configuredHost === expectedHost ? 'YES' : 'NO')
-      );
-
-      try {
-        const dns = require('node:dns').promises;
-        await dns.lookup(configuredHost, { family: 4 });
-        console.log('CLOUD_DB_DNS=PASS');
-      } catch (dnsError) {
-        const allowed = ['ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH'];
-        console.log(
-          'CLOUD_DB_DNS=' +
-          (allowed.includes(dnsError?.code)
-            ? dnsError.code : 'FAILED_OTHER')
-        );
-      }
-
       await pool.query('SELECT 1');
     } catch (error) {
       const allowedCodes = new Set([
@@ -86,24 +63,6 @@ async function startServer() {
         }
       }
 
-      const rawCode = String(error?.code ?? '');
-      const safeCode = /^[A-Z][A-Z0-9_]{1,63}$/.test(rawCode)
-        ? rawCode
-        : 'UNKNOWN';
-
-      const message = String(error?.message ?? '').toLowerCase();
-
-      console.error('DB_FAILURE_DIAGNOSTIC', {
-        code: safeCode,
-        pooler_user_not_found:
-          /tenant or user not found|tenant.*not found|invalid user/.test(message),
-        dns_lookup_failed:
-          /getaddrinfo|eai_again|enotfound/.test(message),
-        tls_problem:
-          /certificate|self.signed|altname|tls|ssl/.test(message),
-        password_problem:
-          /password authentication failed|invalid password/.test(message),
-      });
 
       console.error(
         'MediMate startup blocked: verified production database connection is not ready',
