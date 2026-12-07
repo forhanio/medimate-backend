@@ -19,6 +19,8 @@ const EXPECTED_MIGRATIONS = [
   ['005', 'Add optional medicine refill thresholds'],
   ['006', 'Add community moderation and administrator audit'],
   ['007', 'Add administrator user moderation'],
+  ['008', 'Retry prescription file deletions after removing metadata'],
+  ['009', 'Share AI health assistant request limits across API instances'],
 ];
 
 function isLoopbackHost(host) {
@@ -75,6 +77,9 @@ function validateLocalDemoEnvironment(
   if (env.ENABLE_PRESCRIPTION_UPLOAD === 'true' ||
       env.ENABLE_LOCAL_PRESCRIPTION_UPLOAD === 'true') {
     throw new Error('Prescription uploads must remain disabled for local demo.');
+  }
+  if ((env.PRESCRIPTION_STORAGE_DRIVER || 'local') !== 'local') {
+    throw new Error('The local demo requires local prescription storage.');
   }
   if (!path.isAbsolute(storageDirectory || '')) {
     throw new Error('PRESCRIPTION_STORAGE_DIR must be an absolute external path.');

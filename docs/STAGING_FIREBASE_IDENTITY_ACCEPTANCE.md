@@ -1,8 +1,7 @@
 # Staging Firebase identity and cross-project token acceptance
 
-**Status: PREPARED, NOT EXECUTED.** No staging backend runtime configuration,
-approved HTTPS endpoint, or designated cross-project test token was available
-for this verification.
+Public staging checks have run against the Render origin. Authenticated
+checks require designated synthetic accounts and runtime Firebase confirmation.
 
 ## Safety rules
 
@@ -65,3 +64,29 @@ The local Firebase Admin/auth middleware tests are not a substitute for this
 live project-to-project check. Do not mark the check complete until both the
 runtime identity and HTTP outcomes are observed against the approved staging
 deployment.
+
+## Read-only smoke command
+
+```sh
+MEDIMATE_STAGING_URL=https://your-staging-origin npm run check:staging
+```
+
+Inject the optional values from the protected test environment before running.
+The command prints case names and HTTP status codes. Unavailable account or
+fixture checks appear as `SKIP`.
+
+| Variable | Staging input |
+|---|---|
+| `MEDIMATE_STAGING_EXPECTED_REVISION` | Expected backend Git SHA or its prefix |
+| `MEDIMATE_QA_DEV_TOKEN` | Short-lived token from the synthetic development account |
+| `MEDIMATE_QA_OWNER_TOKEN` | Short-lived token from a synchronized ordinary staging account |
+| `MEDIMATE_QA_OTHER_TOKEN` | Short-lived token from a second ordinary staging account |
+| `MEDIMATE_QA_ADMIN_TOKEN` | Short-lived token from an allowlisted staging admin |
+| `MEDIMATE_QA_PHARMACY_ID` | Existing designated staging pharmacy fixture |
+| `MEDIMATE_QA_PRESCRIPTION_ID`, `MEDIMATE_QA_PRESCRIPTION_SHA256` | Synthetic prescription created as the owner and the SHA-256 of its file |
+
+To verify file persistence, upload the synthetic fixture on staging, redeploy
+the API, and run the command with both ordinary test accounts and the fixture
+details. The owner must receive the original bytes. The second account must
+receive HTTP 404. Use the app for write acceptance, including review
+submission, community reactions and moderation, and prescription deletion.

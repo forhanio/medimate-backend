@@ -99,8 +99,29 @@ async function findPrescriptionByIdForUser(
   return result.rows[0] ?? null;
 }
 
+async function deletePrescriptionForUser(prescriptionId, userId, db = defaultDb) {
+  const result = await db.query(
+    `
+      WITH removed AS (
+        DELETE FROM public.prescriptions AS pr
+        USING public.patient_profiles AS p
+        WHERE pr.id = $1 AND pr.patient_profile_id = p.id AND p.user_id = $2
+        RETURNING pr.file_key
+      ), queued AS (
+        INSERT INTO medimate_private.prescription_file_deletions (file_key)
+        SELECT file_key FROM removed
+        ON CONFLICT (file_key) DO UPDATE SET next_attempt_at = NOW()
+      )
+      SELECT EXISTS (SELECT 1 FROM removed) AS deleted
+    `,
+    [prescriptionId, userId]
+  );
+  return result.rows[0].deleted;
+}
+
 module.exports = {
   createPrescriptionForUser,
   listPrescriptionsForPatient,
   findPrescriptionByIdForUser,
+  deletePrescriptionForUser,
 };

@@ -58,12 +58,19 @@ psql -h 127.0.0.1 -U postgres -d medimate_dev \
   -v ON_ERROR_STOP=1 -f database/migrations/006_community_moderation_and_admin_audit.sql
 psql -h 127.0.0.1 -U postgres -d medimate_dev \
   -v ON_ERROR_STOP=1 -f database/migrations/007_admin_user_moderation.sql
+psql -h 127.0.0.1 -U postgres -d medimate_dev \
+  -v ON_ERROR_STOP=1 -f database/migrations/008_prescription_file_deletions.sql
+psql -h 127.0.0.1 -U postgres -d medimate_dev \
+  -v ON_ERROR_STOP=1 -f database/migrations/009_health_assistant_rate_limits.sql
 ```
 
 Use the actual database host/name for your environment. The SQL files contain
 their own transactions and are intended to be applied once, in numeric order.
 The existence of a migration file does not establish that it has been applied
 to a particular database.
+
+If a separate role runs the app, grant it access to the private deletion
+queue and AI request limit table as described in [the deployment guide](docs/DEPLOYMENT.md#supabase-prescription-storage).
 
 ## Configuration
 
@@ -86,6 +93,9 @@ to a particular database.
 | `AI_MODEL` | Provider model identifier | Optional; no model is assumed or substituted |
 | `AI_API_KEY` | Provider credential | Optional; backend secret only, never put in Flutter or source control |
 | `PRESCRIPTION_STORAGE_DIR` | Private document directory | Absolute path outside the repository |
+| `PRESCRIPTION_STORAGE_DRIVER` | Write target, `local` or `supabase` | Set explicitly before enabling staging or production uploads |
+| `SUPABASE_STORAGE_URL`, `SUPABASE_STORAGE_BUCKET` | Supabase project URL and private bucket | For the `supabase` driver |
+| `SUPABASE_STORAGE_SECRET_KEY` | Backend-only Supabase secret key | Store in the deployment secret manager |
 | `ENABLE_LOCAL_PRESCRIPTION_UPLOAD` | Development-only local upload switch | Must be `true` with `NODE_ENV=development` and loopback `HOST` |
 | `ENABLE_PRESCRIPTION_UPLOAD` | Explicit staging/production upload switch | Defaults to `false`; only enable after durable private storage, permissions, and backup/restore are verified |
 
@@ -184,13 +194,13 @@ npm run demo:local
 
 `npm run demo:local` starts a loopback-only local development API after
 checking the development Firebase identity, local `medimate_dev` database,
-PostgreSQL 18, migration history 001–007, and disabled prescription uploads.
+PostgreSQL 18, migration history 001–009, and disabled prescription uploads.
 It does not run migrations or connect to staging/production. See the
 [local demo guide](docs/LOCAL_DEMO.md) for private local setup and Android
 emulator/device connection instructions.
 
 `npm run test:isolated` creates a temporary loopback-only PostgreSQL cluster,
-uses a dedicated application role, applies migrations 001-007 only to its
+uses a dedicated application role, applies migrations 001–009 only to its
 disposable `medimate_integration_test` database, runs the medicine integration
 tests first, then admin moderation persistence tests, then the full unfiltered
 backend suite. It stops and removes the temporary cluster afterward. It
@@ -199,9 +209,14 @@ requires local PostgreSQL 18 tools
 PostgreSQL integration tests fail closed unless explicitly configured for this
 local disposable database; they do not silently target `medimate_dev`.
 
-The server checks private prescription storage before opening its HTTP
-listener. A local storage directory must be configured even when local
-prescription upload is disabled.
+Run `npm run check:staging` with `MEDIMATE_STAGING_URL` set to the staging HTTPS
+origin for read-only smoke checks. The [staging identity procedure](docs/STAGING_FIREBASE_IDENTITY_ACCEPTANCE.md)
+lists the optional synthetic accounts and test fixtures.
+
+The server checks the configured prescription storage before listening.
+The filesystem driver requires a private directory. The Supabase driver
+checks that its bucket is private before startup and each write. Reads and
+deletes use the format of the stored key to find legacy or cloud files.
 
 ## Database documentation
 
@@ -220,9 +235,8 @@ prescription upload is disabled.
 - Configure the API's `FIREBASE_PROJECT_ID` to the staging/production Firebase
   project that issued the client token; verify with real tokens before release.
 - Configure exact browser CORS origins if a browser client needs access.
-- Configure a durable private prescription-storage service and test backup and
-  restore before enabling document uploads for real users. The current storage
-  adapter uses a private mounted filesystem volume, not cloud object storage.
+- Follow the [private storage and recovery procedure](docs/DEPLOYMENT.md#supabase-prescription-storage)
+  before enabling document uploads for real users.
 - Configure database TLS, least-privilege roles, network policy, backups,
   monitoring, and rate limiting as part of deployment review.
 

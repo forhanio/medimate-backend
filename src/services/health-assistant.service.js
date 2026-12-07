@@ -1,5 +1,7 @@
 'use strict';
 
+const { readBoundedResponse } = require('./read-bounded-response');
+
 const SAFETY_PROMPT = [
   'You provide general health education, not medical care.',
   'Do not diagnose, prescribe, change medication, or calculate a dose.',
@@ -44,7 +46,7 @@ function createHealthAssistantService({
     const isLoopback =
       endpoint.hostname === 'localhost' ||
       endpoint.hostname === '127.0.0.1' ||
-      endpoint.hostname === '::1';
+      endpoint.hostname === '[::1]';
     if (
       endpoint.username ||
       endpoint.password ||
@@ -88,12 +90,14 @@ function createHealthAssistantService({
     }
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       throw new HealthAssistantError('PROVIDER_UNAVAILABLE');
     }
 
     let payload;
     try {
-      payload = await response.json();
+      const bytes = await readBoundedResponse(response, 64 * 1024);
+      payload = JSON.parse(bytes.toString('utf8'));
     } catch {
       throw new HealthAssistantError('INVALID_PROVIDER_RESPONSE');
     }

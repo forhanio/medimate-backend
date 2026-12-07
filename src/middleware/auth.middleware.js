@@ -93,6 +93,7 @@ const createRequireAuth = ({
         'Authentication service unavailable'
       );
       serviceError.status = 503;
+      serviceError.code = 'MEDIMATE_AUTH_UNAVAILABLE';
 
       return next(serviceError);
     }

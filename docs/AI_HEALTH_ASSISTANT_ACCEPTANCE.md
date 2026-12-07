@@ -11,8 +11,12 @@ backend rejects redirects, bounds response size, applies a timeout, and returns
 provider. They do not prove provider availability, clinical safety, regulatory
 compliance, or acceptance by a clinician.
 
-No live provider call was made for this preparation. No real provider result
-or clinical outcome is claimed.
+Android requests include `X-MediMate-AI-Consent: 1` after the consent dialog is
+accepted. The API rejects a missing opt-in before contacting the provider.
+Staging and production share the same per-user quota across API instances in
+PostgreSQL. Apply migration 009 and grant the API access to the private quota
+table before deploying the revised endpoint. Older clients need the revised
+build to access the assistant. Live provider and clinical acceptance remain pending.
 
 ## Provider approval gate
 
@@ -30,9 +34,8 @@ Before configuring `AI_CHAT_COMPLETIONS_URL`, `AI_MODEL`, and `AI_API_KEY`:
    normal procedure, and alert on unexpected usage.
 4. Require HTTPS with certificate validation. Do not allow arbitrary
    user-selected provider URLs, redirects, or provider fallback behavior.
-5. Apply authentication and a shared, deployment-level rate limit. The
-   existing per-process limit is not sufficient for multiple backend
-   instances.
+5. Verify the shared quota with at least two API instances. Configure a
+   provider budget appropriate for the approved staging workload.
 6. Preserve explicit user consent before sending a question. Tell users not
    to enter names, contact details, account identifiers, or medical-record
    contents. Provide an accessible way to stop using the assistant.

@@ -67,9 +67,9 @@ test('allows HTTP only for a loopback development provider', async () => {
       NODE_ENV: 'development',
       AI_CHAT_COMPLETIONS_URL: 'http://127.0.0.1:8080/v1/chat/completions',
     },
-    fetchImpl: async () => ({ ok: true, json: async () => ({
+    fetchImpl: async () => Response.json({
       choices: [{ message: { content: 'General information.' } }],
-    }) }),
+    }),
   });
   assert.equal((await service.ask('Question')).answer, 'General information.');
 });
@@ -80,12 +80,9 @@ test('sends only the submitted question with safety instructions', async () => {
     env: config,
     fetchImpl: async (url, options) => {
       request = { url: url.toString(), options };
-      return {
-        ok: true,
-        json: async () => ({
-          choices: [{ message: { content: 'Consult a clinician.' } }],
-        }),
-      };
+      return Response.json({
+        choices: [{ message: { content: 'Consult a clinician.' } }],
+      });
     },
   });
 
@@ -114,7 +111,7 @@ test('rejects provider errors and malformed answers without fallback text', asyn
 
   const malformed = createHealthAssistantService({
     env: config,
-    fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [] }) }),
+    fetchImpl: async () => Response.json({ choices: [] }),
   });
   await assert.rejects(
     malformed.ask('Question'),
@@ -122,9 +119,21 @@ test('rejects provider errors and malformed answers without fallback text', asyn
   );
 });
 
+test('rejects an oversized provider body even if the answer itself is short', async () => {
+  const service = createHealthAssistantService({
+    env: config,
+    fetchImpl: async () => Response.json({
+      choices: [{ message: { content: 'General information.' } }],
+      extra: 'a'.repeat(64 * 1024),
+    }),
+  });
+  await assert.rejects(service.ask('Question'), { code: 'INVALID_PROVIDER_RESPONSE' });
+});
+
 async function request({
   body = { message: 'General health question' },
   authenticated = true,
+  consent = true,
   service,
   rateLimiter,
 } = {}) {
@@ -146,7 +155,10 @@ async function request({
       `http://127.0.0.1:${server.address().port}/assistant`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(consent ? { 'X-MediMate-AI-Consent': '1' } : {}),
+        },
         body: JSON.stringify(body),
       }
     );
@@ -167,6 +179,16 @@ test('requires authentication and validates strict request fields', async () => 
   assert.equal((await request({ authenticated: false })).status, 401);
   assert.equal((await request({ body: { message: ' ', user_id: 'other' } })).status, 422);
   assert.equal((await request({ body: { message: 'x'.repeat(4001) } })).status, 422);
+});
+
+test('requires provider consent before checking the quota or sending the question', async () => {
+  const result = await request({
+    consent: false,
+    rateLimiter: () => assert.fail('rate limit must follow consent'),
+    service: { ask: () => assert.fail('provider must not be called without consent') },
+  });
+  assert.equal(result.status, 403);
+  assert.equal(result.body.code, 'AI_CONSENT_REQUIRED');
 });
 
 test('returns provider answer and prevents intermediary caching', async () => {

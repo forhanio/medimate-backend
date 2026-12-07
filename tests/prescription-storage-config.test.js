@@ -82,3 +82,39 @@ test('rejects broadly accessible directories', async () => {
     });
   }
 });
+
+test('requires an explicit durable driver when staging or production enables uploads', () => {
+  for (const NODE_ENV of ['staging', 'production']) {
+    assert.throws(() => createConfiguredPrescriptionStorage({
+      directory: '/tmp/medimate-prescriptions',
+      env: { NODE_ENV, ENABLE_PRESCRIPTION_UPLOAD: 'true' },
+    }), /configured explicitly/);
+  }
+});
+
+test('blocks writes if the Supabase bucket is public and still resolves legacy files', async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'medimate-legacy-test-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const legacy = createConfiguredPrescriptionStorage({ env: {}, directory });
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF');
+  const { key } = await legacy.save(pdf);
+  const storage = createConfiguredPrescriptionStorage({
+    directory,
+    env: {
+      PRESCRIPTION_STORAGE_DRIVER: 'supabase',
+      SUPABASE_STORAGE_URL: 'https://medimate-test.supabase.co',
+      SUPABASE_STORAGE_BUCKET: 'prescriptions',
+      SUPABASE_STORAGE_SECRET_KEY: 'sb_secret_synthetic',
+    },
+    fetchImpl: async (url, request) => {
+      assert.equal(request.method, 'GET');
+      assert.ok(url.endsWith('/bucket/prescriptions'));
+      return Response.json({ id: 'prescriptions', public: true });
+    },
+  });
+  await assert.rejects(storage.ensureReady(), /bucket must be private/);
+  await assert.rejects(storage.save(pdf, 'application/pdf'), /bucket must be private/);
+  assert.deepEqual(await storage.read(key), pdf);
+  await storage.remove(key);
+  await assert.rejects(storage.read(key), { code: 'ENOENT' });
+});

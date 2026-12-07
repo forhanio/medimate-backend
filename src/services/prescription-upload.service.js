@@ -81,7 +81,7 @@ function createPrescriptionUploadService({
     let insertReturnedNoRow = false;
 
     try {
-      saved = await storage.save(file.buffer);
+      saved = await storage.save(file.buffer, file.mimeType);
 
       const metadata =
         internalPrescriptionMetadataSchema.parse({

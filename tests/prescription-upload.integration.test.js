@@ -6,6 +6,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { once } = require('node:events');
+const express = require('express');
 
 const { pool } = require('../src/config/database');
 const { withTransaction } = require('../src/database/transaction');
@@ -22,7 +24,13 @@ const {
 
 const {
   createPrescriptionForUser,
+  findPrescriptionByIdForUser,
+  deletePrescriptionForUser,
 } = require('../src/repositories/prescription.repository');
+const { createPrescriptionRouter } = require('../src/routes/prescription.routes');
+const { createConfiguredPrescriptionStorage } = require('../src/config/prescription-storage');
+const { processPrescriptionFileDeletion } = require('../src/services/prescription-file-deletions.service');
+const { getDisposableIntegrationDatabaseName, assertCurrentDatabase } = require('./helpers/integration-database');
 
 const {
   createLocalPrescriptionStorage,
@@ -140,6 +148,102 @@ function makeService(client, storage, overrides = {}) {
 test('Prescription upload: real PostgreSQL + filesystem', async (t) => {
   t.after(async () => {
     await pool.end();
+  });
+
+  await t.test('private cloud upload survives adapter recreation and owner deletion retries', async () => {
+    const expectedDatabase = getDisposableIntegrationDatabaseName();
+    await rollbackAfter(async (client) => {
+      await assertCurrentDatabase(client, expectedDatabase);
+      const { owner, other, patient, firebaseUid } = await createFixture(client);
+      const objects = new Map();
+      let failDeletion = true;
+      const config = {
+        env: {
+          PRESCRIPTION_STORAGE_DRIVER: 'supabase',
+          SUPABASE_STORAGE_URL: 'https://medimate-test.supabase.co',
+          SUPABASE_STORAGE_BUCKET: 'prescriptions',
+          SUPABASE_STORAGE_SECRET_KEY: 'sb_secret_synthetic',
+        },
+        fetchImpl: async (url, request) => {
+          assert.equal(request.headers.apikey, 'sb_secret_synthetic');
+          assert.equal(request.redirect, 'error');
+          const endpoint = new URL(url).pathname;
+          const objectName = endpoint.split('/').at(-1);
+          if (endpoint === '/storage/v1/bucket/prescriptions') {
+            return Response.json({ id: 'prescriptions', public: false });
+          }
+          if (request.method === 'POST') {
+            assert.match(endpoint, /^\/storage\/v1\/object\/prescriptions\/[a-f0-9]{32}$/);
+            assert.equal(request.headers['x-upsert'], 'false');
+            assert.equal(request.headers['Content-Type'], 'application/pdf');
+            objects.set(objectName, request.body);
+            return Response.json({}, { status: 201 });
+          }
+          if (request.method === 'DELETE') {
+            assert.equal(endpoint, '/storage/v1/object/prescriptions');
+            if (failDeletion) return new Response(null, { status: 503 });
+            const { prefixes } = JSON.parse(request.body);
+            assert.equal(prefixes.length, 1);
+            objects.delete(prefixes[0]);
+            return Response.json([]);
+          }
+          assert.match(endpoint, /^\/storage\/v1\/object\/authenticated\/prescriptions\/[a-f0-9]{32}$/);
+          return objects.has(objectName)
+            ? new Response(objects.get(objectName))
+            : new Response(null, { status: 404 });
+        },
+      };
+      const service = makeService(client, createConfiguredPrescriptionStorage(config));
+      const uploaded = await service.upload({ firebaseUid, upload: makeUpload(patient.id) });
+      assert.equal(Object.hasOwn(uploaded, 'file_key'), false);
+      assert.equal(objects.size, 1);
+
+      const storage = createConfiguredPrescriptionStorage(config);
+      const app = express().use(createPrescriptionRouter({
+        authMiddleware: (req, res, next) => {
+          const token = req.get('Authorization');
+          if (token !== 'Bearer owner' && token !== 'Bearer other') return res.sendStatus(401);
+          req.auth = { uid: token === 'Bearer owner' ? 'owner' : 'other' };
+          next();
+        },
+        findUser: async (uid) => uid === 'owner' ? owner : other,
+        repository: {
+          findPrescriptionByIdForUser: (id, userId) => findPrescriptionByIdForUser(id, userId, client),
+          deletePrescriptionForUser: (id, userId) => deletePrescriptionForUser(id, userId, client),
+        },
+        storage,
+      }));
+      const server = app.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const baseUrl = `http://127.0.0.1:${server.address().port}/${uploaded.id}`;
+      try {
+        const ownerHeaders = { Authorization: 'Bearer owner' };
+        const otherHeaders = { Authorization: 'Bearer other' };
+        assert.equal((await fetch(`${baseUrl}/file`)).status, 401);
+        assert.equal((await fetch(`${baseUrl}/file`, { headers: otherHeaders })).status, 404);
+        assert.equal((await fetch(baseUrl, { method: 'DELETE', headers: otherHeaders })).status, 404);
+        const response = await fetch(`${baseUrl}/file`, { headers: ownerHeaders });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()), PDF);
+        assert.equal((await fetch(baseUrl, { method: 'DELETE', headers: ownerHeaders })).status, 204);
+        assert.equal((await fetch(`${baseUrl}/file`, { headers: ownerHeaders })).status, 404);
+
+        const transaction = (action) => action(client);
+        assert.equal(await processPrescriptionFileDeletion(storage, transaction), 'retry');
+        assert.equal(await processPrescriptionFileDeletion(storage, transaction), 'empty');
+        assert.equal(objects.size, 1);
+        failDeletion = false;
+        const objectName = objects.keys().next().value;
+        await client.query(`UPDATE medimate_private.prescription_file_deletions
+          SET next_attempt_at = NOW() WHERE file_key = $1`, [`supabase/${objectName}`]);
+        assert.equal(await processPrescriptionFileDeletion(storage, transaction), 'processed');
+        assert.equal(await processPrescriptionFileDeletion(storage, transaction), 'empty');
+        assert.equal(objects.size, 0);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
   });
 
   await t.test(

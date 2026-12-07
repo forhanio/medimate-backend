@@ -32,7 +32,7 @@ const internalPrescriptionMetadataSchema = z.object({
   patient_profile_id: prescriptionIdSchema,
 
   // Generated exclusively by the private storage adapter.
-  file_key: z.string().regex(/^[a-f0-9]{32}$/),
+  file_key: z.string().regex(/^(?:supabase\/)?[a-f0-9]{32}$/),
 
   original_filename: filenameSchema.nullable().optional(),
 

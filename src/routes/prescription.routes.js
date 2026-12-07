@@ -53,18 +53,9 @@ function createPrescriptionRouter({
     storage,
   });
 
-  // SECURE_PRESCRIPTION_FILE_CACHE:
-  // Set privacy headers before Firebase authentication.
-  // Applies only to GET /:id/file, including 401/403 responses.
   router.use((req, res, next) => {
-    if (
-      req.method === 'GET' &&
-      /^\/[^/]+\/file\/?$/.test(req.path)
-    ) {
-      res.set('Cache-Control', 'no-store');
-      res.set('X-Content-Type-Options', 'nosniff');
-    }
-
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
     next();
   });
 
@@ -73,13 +64,14 @@ function createPrescriptionRouter({
   router.get('/', controller.list);
   router.get('/:id', controller.getById);
   router.get('/:id/file', controller.getFile);
+  router.delete('/:id', controller.remove);
 
   // Upload routes stay absent unless the environment-specific
   // feature flag and its storage prerequisites are configured.
   if (uploadEnabled === true) {
     const service = uploadService ??
       createPrescriptionUploadService({
-        storage: createConfiguredPrescriptionStorage(),
+        storage: storage ?? createConfiguredPrescriptionStorage(),
       });
 
     const uploadController =

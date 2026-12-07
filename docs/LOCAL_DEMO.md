@@ -7,7 +7,7 @@ prescription uploads. It is not an always-on hosted service.
 ## Prerequisites
 
 - Node.js/npm and PostgreSQL 18.
-- A local `medimate_dev` database with migrations `001`–`007` already applied.
+- A local `medimate_dev` database with migrations `001`–`009` already applied.
 - A non-superuser `medimate_app` login restricted to the local PostgreSQL
   instance.
 - Firebase Application Default Credentials (ADC) for
@@ -46,7 +46,7 @@ configuration or make a Firebase network call during startup.
 Before launching the API, `demo:local` verifies that the API listener is
 loopback-only and available, confirms the exact local PostgreSQL identity,
 checks the current PostgreSQL version, non-superuser app role, and contiguous
-migration history `001`–`007` in a `READ ONLY` transaction. It refuses staging
+migration history `001`–`009` in a `READ ONLY` transaction. It refuses staging
 or production database/Firebase identities, enabled prescription uploads,
 and prescription storage inside the workspace. It never applies migrations.
 Press Ctrl-C to stop the API.

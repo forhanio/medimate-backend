@@ -1,12 +1,56 @@
 # MediMate v1.0 — Project Status and Release Readiness
 
-**Last verified:** 2026-12-06
-**Workspace:** Flutter Android client plus Node.js/Express API  
-**Release state:** Development/staging foundation; not approved for production
+**Last verified:** 2026-12-07 (Asia/Dhaka)
 
-This tracker distinguishes automated code evidence from live deployment and
-device acceptance. A passing test does not prove that the corresponding
-production service, Android build, or external provider is ready.
+**Workspace:** Flutter Android client plus Node.js/Express API
+
+**Release state:** Staging build available. Hosted and production acceptance pending.
+
+## 7 December 2026 handoff
+
+The public Render staging API, database health, and pharmacy list returned
+HTTP 200. Community posts, admin overview, and prescriptions returned HTTP 401
+without a Firebase token. The live health response omitted a revision, so the
+deployed commit could not be identified. The Android draft records 14 earlier
+cloud checks with successful results. The read-only `npm run check:staging`
+command also supports authenticated checks with synthetic Firebase tokens.
+
+Current verification passed 612 backend tests, 309 Flutter tests, 7 native
+Android tests, and 4 scanner evaluation-tool tests using synthetic fixtures.
+Flutter analysis reported no issues. The staging APK and AAB signers had the
+same SHA-256 certificate fingerprint. The build uses the existing staging
+Render URL. The Firebase Android configuration for production was absent.
+
+| Workspace artifact | SHA-256 |
+|---|---|
+| `medimate_app/build/app/outputs/flutter-apk/app-staging-release.apk` | `0a65c99383f9b4c1c9508090d574bf1629628ad9543fe3b8d69b40967f2b55fd` |
+| `medimate_app/build/app/outputs/bundle/stagingRelease/app-staging-release.aab` | `e5a2351394ffa3a22ac06507619617c02d61d59958e79ba4da3ee2dbf0d77785` |
+
+The source package is `submission_packages/MediMate_Full_Project_20261207_r2.zip`.
+It includes both projects and omits environment secrets, signing material,
+Google Services JSON, build outputs, and databases. Use the APK and AAB above
+as separate staging artifacts.
+
+| Workstream | Verified in this workspace | Remaining release acceptance |
+|---|---|---|
+| Community posts and reactions | Backend and Flutter automated coverage. Live unauthenticated route returned 401. | Exercise synthetic posts, comments, reactions, refresh, reports, and moderation with two authenticated staging users. |
+| Pharmacy reviews | Backend and Flutter review submission, readback, and conflict coverage. | Submit a staging review, verify the displayed aggregate from another account, and check the duplicate response. |
+| Prescription cloud storage | Supabase private bucket adapter, Firebase ownership checks, and Android deletion flow. Tested PostgreSQL persistence and deletion retry with a mocked Supabase API. | Provision the private bucket and server key, apply migration 008, deploy, and test real upload, readback after redeploy, cross-account denial, and object deletion using synthetic files. |
+| Advanced reminders | Android 13 test package verified permission gating, refill delivery, deduplication, account cleanup, and one dose notification. The dose was posted about 104 seconds after its scheduled time. | Verify timing tolerance, the full staging Flutter workflow, reboot, OEM battery modes, and long-running delivery. |
+| AI Health Assistant | Backend rejects requests without consent. PostgreSQL shares the per-user request limit across API instances, verified with concurrent database sessions. | Apply migration 009, configure an approved provider/model, and run the clinical and privacy acceptance for synthetic prompts. |
+| Admin moderation | Allowlist, reporting, account controls, and audit covered by isolated PostgreSQL and Flutter tests. Live unauthenticated request returned 401. | Use a staging admin and ordinary account to verify access, moderation, and the matching audit entry. |
+| Security and monitoring | Sanitized unexpected server errors and API revision support. Live health checks passed. Production dependency audit returned zero advisories. | Confirm credential rotation in Supabase and Render, then verify deployed revision, alert configuration, log retention, and runtime privileges. |
+| Backup and recovery | Disposable PostgreSQL and matching synthetic prescription file restored together. Migration history 001–009, restored record size, and file bytes verified. | Verify hosted backup retention and restore both database and Storage objects into an isolated recovery environment. |
+| Android production release | Staging APK and AAB built with the existing signing key and verified. The production build requires a dedicated Firebase project. | Configure the approved production Firebase project and matching API, then build and smoke-test the production APK and AAB. |
+| AI Medicine Scanner | The evaluation utility is available. | Supply a licensed model and dataset, preprocessing contract, and clinical validation evidence before app integration. |
+| Documentation and submission | Source submission archive and setup, deployment, recovery, and release instructions prepared. | Check the package against the instructor's rubric and attach final production acceptance evidence when available. |
+
+Follow [the deployment guide](DEPLOYMENT.md#supabase-prescription-storage),
+[the Android device procedure](../../medimate_app/docs/ANDROID_NOTIFICATION_DEVICE_ACCEPTANCE.md),
+and [the AI acceptance protocol](AI_HEALTH_ASSISTANT_ACCEPTANCE.md) for
+the remaining hosted and device checks.
+
+The sections below retain the 6 December 2026 verification baseline.
 
 ## Architecture
 

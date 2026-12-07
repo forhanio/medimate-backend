@@ -138,6 +138,18 @@ function createPrescriptionController({
   }
 
 
+  async function remove(req, res) {
+    const id = validate(prescriptionIdSchema, req.params.id, res, 'Invalid prescription ID');
+    if (!id) return;
+
+    return withOwner(req, res, async (userId) => {
+      if (!await repository.deletePrescriptionForUser(id, userId)) {
+        return notFound(res);
+      }
+      return res.status(204).end();
+    });
+  }
+
   async function getFile(req, res) {
     res.set('Cache-Control', 'no-store');
     res.set('X-Content-Type-Options', 'nosniff');
@@ -240,6 +252,7 @@ function createPrescriptionController({
     list,
     getById,
     getFile,
+    remove,
   });
 }
 

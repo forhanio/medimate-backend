@@ -3,6 +3,7 @@
 const { pool } = require('../config/database');
 
 async function getDatabaseHealth(req, res) {
+  res.set('Cache-Control', 'no-store');
   try {
     await pool.query('SELECT 1');
 

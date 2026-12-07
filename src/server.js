@@ -2,19 +2,20 @@
 
 require('dotenv').config();
 
-const app = require('./app');
-
 const { pool } = require('./config/database');
 const {
   checkPrescriptionStorageReady,
 } = require('./config/prescription-storage');
+const { startPrescriptionFileDeletionWorker } = require('./services/prescription-file-deletions.service');
+const { pruneHealthAssistantRateLimits } = require('./repositories/health-assistant-rate-limit.repository');
 
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '127.0.0.1';
 
 async function startServer() {
   // No listener is created until private storage is ready.
-  await checkPrescriptionStorageReady();
+  const storage = await checkPrescriptionStorageReady();
+  const app = require('./app');
 
   // Preserve dev/staging startup behavior; production fails closed when the
   // verified-TLS PostgreSQL connection cannot be established.
@@ -79,6 +80,16 @@ async function startServer() {
       `MediMate API running at http://${HOST}:${PORT}`
     );
   });
+  const stopDeletionWorker = startPrescriptionFileDeletionWorker(storage);
+  server.on('close', stopDeletionWorker);
+
+  if (['staging', 'production'].includes(process.env.NODE_ENV)) {
+    const pruneRateLimits = () => pruneHealthAssistantRateLimits().catch(() => {
+      console.error('MediMate health assistant rate limit cleanup unavailable');
+    });
+    const timer = setInterval(pruneRateLimits, 30 * 60 * 1000).unref();
+    server.on('close', () => clearInterval(timer));
+  }
 
   server.on('error', () => {
     console.error('MediMate API startup failed');
@@ -91,6 +102,7 @@ async function startServer() {
     if (shuttingDown) return;
 
     shuttingDown = true;
+    stopDeletionWorker();
 
     server.close((error) => {
       if (error) {

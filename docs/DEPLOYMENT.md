@@ -1,9 +1,8 @@
 # MediMate Backend Deployment Preparation
 
-This is a provider-neutral production deployment template. It does not create
-a public endpoint, provision hosting, open firewall ports, or run migrations.
-Hosting has not been provisioned; substitute real infrastructure values only
-after an operator approves a target.
+Use this guide to roll out the API and private storage. The existing Render
+service is used for staging checks. Confirm the target environment and
+its Firebase project before applying changes.
 
 ## Trust boundaries
 
@@ -17,7 +16,7 @@ Private reverse proxy / load balancer
 MediMate API container (non-root)
     ├── verified TLS ── PostgreSQL
     ├── Firebase Admin via workload identity / ADC
-    └── persistent private volume ── prescription documents
+    └── private Supabase bucket or mounted volume ── prescription documents
 ```
 
 The API container does not implement TLS itself. Expose it only behind an
@@ -151,9 +150,9 @@ restored to a consistent recovery point.
    TLS.
 2. Take a backup before schema changes.
 3. Review the SQL files in `database/migrations/` against the target schema.
-4. Apply migrations 001–007 in order using a controlled operator/CI job before
-    deploying backend code that checks `users.account_status`; the API
-    container does not run schema migrations automatically.
+4. Apply migrations 001–009 in order for a fresh database. If 001–007 are
+   already recorded, apply 008 and 009. The API container leaves migration rollout
+   to the deployment operator.
 5. Verify the migration history and constraints using approved SQL checks.
 6. Exercise connection failure and certificate rejection before enabling
    application traffic.
@@ -175,6 +174,90 @@ resets data.
 - Configure request-size limits, timeouts, DDoS controls, and rate limiting at
   the edge. The current backend does not provide a general API rate limiter.
 - Restrict admin/database/metrics endpoints from public ingress.
+
+## Supabase prescription storage
+
+Create a dedicated private bucket. Allow PDF, JPEG, and PNG and set its file
+size limit to `10485760` bytes. Keep the bucket inaccessible to anonymous and
+ordinary Supabase clients. Review existing broad Storage policies before
+writing any documents. Firebase authentication and patient ownership checks
+run in MediMate before Storage is contacted. Downloads flow through the API
+with `Cache-Control: no-store`. See [Supabase bucket security](https://supabase.com/docs/guides/storage/buckets/fundamentals).
+
+Configure these values in the backend deployment environment.
+
+```dotenv
+PRESCRIPTION_STORAGE_DRIVER=supabase
+SUPABASE_STORAGE_URL=https://your-project-ref.supabase.co
+SUPABASE_STORAGE_BUCKET=prescriptions
+SUPABASE_STORAGE_SECRET_KEY=
+ENABLE_PRESCRIPTION_UPLOAD=false
+```
+
+Set the key value from the deployment secret store. Use a backend-only
+`sb_secret_` key. Supabase secret keys have elevated project-wide access.
+Keep `medimate_private` out of the Supabase Data API exposed schemas.
+If the API connects as a separate database role, grant it access to the
+deletion queue and shared AI request limits. Replace `medimate_app` with that role.
+
+```sql
+GRANT USAGE ON SCHEMA medimate_private TO medimate_app;
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON medimate_private.prescription_file_deletions TO medimate_app;
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON medimate_private.health_assistant_rate_limits TO medimate_app;
+```
+
+Set `ENABLE_PRESCRIPTION_UPLOAD=true` in staging after the bucket and real
+backup paths are ready. With two synthetic Firebase accounts, upload a document,
+compare its downloaded bytes, verify unauthenticated and cross-account reads
+are denied, and verify cross-account deletion is denied. Restart or redeploy
+the API and download the same document again. Delete it as its owner, check
+that the API no longer returns it, and confirm the bucket object disappears.
+The API removes metadata and records the deletion job in one PostgreSQL
+statement. If Storage is unavailable the worker retries the job.
+Keep the API runtime available for retries. If the host sleeps, queued jobs
+resume when the service wakes.
+
+Legacy filesystem records continue using `PRESCRIPTION_STORAGE_DIR`. Keep
+the old private volume available until every referenced file is accounted for.
+Before changing a bucket name or Supabase project, copy and verify every
+referenced object with writes paused. Preserve the object names and update
+the configuration together. To pause new uploads, turn off their flag and
+keep the configured storage driver available for existing reads and deletes.
+An intentionally provisioned mounted-volume deployment sets
+`PRESCRIPTION_STORAGE_DRIVER=local` before enabling uploads.
+
+## Credential rotation and recovery
+
+Rotate the exposed PostgreSQL credential through the database control plane
+and update the Render secret for the same database role. Coordinate the switch
+with all services using that role. Record when the old credential was revoked,
+the current deploy revision, and successful HTTPS API and database readiness
+checks. Use Render's `/api/health/database` health check and an external check
+for the public API if available. `/api/health` includes a Git revision when
+provided by `RENDER_GIT_COMMIT` or `MEDIMATE_REVISION`. Alert on repeated API or
+database failures and on `MediMate prescription file removal scheduled for retry`.
+Check queue age using aggregate counts and timestamps. Keep credentials,
+authorization headers, document identifiers, and request bodies out of logs.
+
+Choose and record the recovery point and recovery time objectives before
+production. Back up PostgreSQL and private files to an encrypted, access-
+restricted destination. Include `medimate_private` with `public` in any
+schema-filtered database backup. Supabase database backups contain database
+metadata. Back up the actual bucket objects separately using the Storage API
+or the Supabase S3 endpoint. See [Supabase backup behavior](https://supabase.com/docs/guides/platform/backups).
+
+For a coordinated backup or restore drill, pause prescription writes and
+deletions, drain the queue, and stop its workers before capturing the database
+and object copies as one recovery point. Investigate unresolved queue items or
+unreferenced objects before declaring the backup complete. Restore into a
+separate database and private bucket. Point an isolated API at the restored
+resources. Confirm migration history, referenced-object counts, sample file
+checksums, owner-only access, and time to restore. Record only aggregate
+results and use a synthetic recovery fixture where possible. The disposable
+drill runs with `npm run test:isolated` and restores both the PostgreSQL fixture
+and its matching private prescription file.
 
 ## Release acceptance (must be completed after hosting exists)
 

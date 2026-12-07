@@ -55,6 +55,7 @@ test('rejects staging, production, and non-loopback targets', (t) => {
     ['HOST', '0.0.0.0'],
     ['DB_HOST', 'db.example.invalid'],
     ['FIREBASE_PROJECT_ID', 'medimate-staging-forhan'],
+    ['PRESCRIPTION_STORAGE_DRIVER', 'supabase'],
   ]) {
     assert.throws(
       () => validateLocalDemoEnvironment(

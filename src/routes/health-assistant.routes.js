@@ -5,17 +5,40 @@ const { requireAuth } = require('../middleware/auth.middleware');
 const {
   createHealthAssistantController,
 } = require('../controllers/health-assistant.controller');
+const { consumeHealthAssistantRequest } = require('../repositories/health-assistant-rate-limit.repository');
 
-function createUserRateLimiter({ maxRequests = 8, windowMs = 60000 } = {}) {
+function rateLimitResponse(res, retryAfter) {
+  if (retryAfter) res.set('Retry-After', String(retryAfter));
+  return res.status(429).json({
+    success: false,
+    message: 'AI health assistant request limit reached',
+  });
+}
+
+function createUserRateLimiter({ maxRequests = 8, windowMs = 60000, consume } = {}) {
   const requestsByUser = new Map();
 
-  return function rateLimitByUser(req, res, next) {
+  return async function rateLimitByUser(req, res, next) {
     const userId = req.auth?.uid;
     if (typeof userId !== 'string' || !userId) {
       return res.status(401).json({
         success: false,
         message: 'Authentication token is required',
       });
+    }
+
+    if (consume) {
+      let allowed;
+      try {
+        allowed = await consume(userId, maxRequests, windowMs);
+      } catch {
+        console.error('MediMate health assistant shared rate limiter unavailable');
+        return res.status(503).json({
+          success: false,
+          message: 'AI health assistant is temporarily unavailable',
+        });
+      }
+      return allowed ? next() : rateLimitResponse(res, Math.ceil(windowMs / 1000));
     }
 
     const now = Date.now();
@@ -27,21 +50,14 @@ function createUserRateLimiter({ maxRequests = 8, windowMs = 60000 } = {}) {
         }
       }
       if (requestsByUser.size >= 10000) {
-        return res.status(429).json({
-          success: false,
-          message: 'AI health assistant request limit reached',
-        });
+        return rateLimitResponse(res);
       }
       requestsByUser.set(userId, { count: 1, resetAt: now + windowMs });
       return next();
     }
 
     if (current.count >= maxRequests) {
-      res.set('Retry-After', String(Math.max(1, Math.ceil((current.resetAt - now) / 1000))));
-      return res.status(429).json({
-        success: false,
-        message: 'AI health assistant request limit reached',
-      });
+      return rateLimitResponse(res, Math.max(1, Math.ceil((current.resetAt - now) / 1000)));
     }
 
     current.count += 1;
@@ -52,7 +68,11 @@ function createUserRateLimiter({ maxRequests = 8, windowMs = 60000 } = {}) {
 function createHealthAssistantRouter({
   authMiddleware = requireAuth,
   service,
-  rateLimiter = createUserRateLimiter(),
+  rateLimiter = createUserRateLimiter({
+    consume: ['staging', 'production'].includes(process.env.NODE_ENV)
+      ? consumeHealthAssistantRequest
+      : undefined,
+  }),
 } = {}) {
   const router = express.Router();
   router.post(
@@ -62,6 +82,14 @@ function createHealthAssistantRouter({
       next();
     },
     authMiddleware,
+    (req, res, next) => {
+      if (req.get('X-MediMate-AI-Consent') === '1') return next();
+      return res.status(403).json({
+        success: false,
+        code: 'AI_CONSENT_REQUIRED',
+        message: 'Consent is required before sending a question to the AI provider',
+      });
+    },
     rateLimiter,
     createHealthAssistantController({ service })
   );

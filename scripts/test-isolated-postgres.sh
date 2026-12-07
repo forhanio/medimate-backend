@@ -67,7 +67,9 @@ for migration in \
   database/migrations/004_create_pharmacy_community_notifications.sql \
   database/migrations/005_add_medicine_refill_threshold.sql \
   database/migrations/006_community_moderation_and_admin_audit.sql \
-  database/migrations/007_admin_user_moderation.sql; do
+  database/migrations/007_admin_user_moderation.sql \
+  database/migrations/008_prescription_file_deletions.sql \
+  database/migrations/009_health_assistant_rate_limits.sql; do
   if [[ "$migration" == *"/005_"* ]]; then
     psql -X -v ON_ERROR_STOP=1 \
       -h "$test_root/socket" -p "$port" \
@@ -90,6 +92,10 @@ done
 
 printf "GRANT USAGE ON SCHEMA public TO medimate_app;\nGRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO medimate_app;\nGRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO medimate_app;\nREVOKE ALL ON public.schema_migrations FROM medimate_app;\nREVOKE UPDATE, DELETE, TRUNCATE ON public.admin_audit_log FROM medimate_app;\n" \
   > "$test_root/grants.sql"
+printf 'GRANT USAGE ON SCHEMA medimate_private TO medimate_app;\nGRANT SELECT, INSERT, UPDATE, DELETE ON medimate_private.prescription_file_deletions TO medimate_app;\n' \
+  >> "$test_root/grants.sql"
+printf 'GRANT SELECT, INSERT, UPDATE, DELETE ON medimate_private.health_assistant_rate_limits TO medimate_app;\n' \
+  >> "$test_root/grants.sql"
 psql -X -v ON_ERROR_STOP=1 \
   -h "$test_root/socket" -p "$port" \
   -U medimate_test_admin -d medimate_integration_test \
@@ -99,7 +105,7 @@ history="$(psql -X -At \
   -h "$test_root/socket" -p "$port" \
   -U medimate_test_admin -d medimate_integration_test \
   -c "SELECT string_agg(version, ',' ORDER BY version) FROM public.schema_migrations")"
-if [[ "$history" != "001,002,003,004,005,006,007" ]]; then
+if [[ "$history" != "001,002,003,004,005,006,007,008,009" ]]; then
   echo "Unexpected migration history: $history" >&2
   exit 1
 fi
@@ -187,6 +193,17 @@ if [[ "$status_audit_trigger" != "1" ]]; then
 fi
 echo 'Verified migration 007 requires account status audit actions at transaction commit'
 
+fixture_key=839bb936beaa48b0a2d207c9c889eaa1
+mkdir -m 700 "$test_root/private-files" "$test_root/restored-files"
+printf '%%PDF-1.4\n%% synthetic restore fixture\n%%%%EOF\n' > "$test_root/private-files/$fixture_key"
+fixture_size="$(wc -c < "$test_root/private-files/$fixture_key")"
+psql -X -v ON_ERROR_STOP=1 \
+  -h "$test_root/socket" -p "$port" \
+  -U medimate_test_admin -d medimate_integration_test \
+  -c "INSERT INTO public.prescriptions (patient_profile_id, file_key, mime_type, file_size_bytes) SELECT id, '$fixture_key', 'application/pdf', $fixture_size FROM public.patient_profiles WHERE display_name='Migration Preservation Test'" \
+  >/dev/null
+
+tar -cf "$test_root/medimate-private-files.tar" -C "$test_root/private-files" "$fixture_key"
 backup_file="$test_root/medimate-synthetic.dump"
 "$pg_bin/pg_dump" \
   -h "$test_root/socket" -p "$port" \
@@ -198,7 +215,9 @@ if [[ ! -s "$backup_file" ]]; then
 fi
 "$pg_bin/pg_restore" --list "$backup_file" > "$test_root/backup.list"
 if ! grep -q 'TABLE DATA public medicines' "$test_root/backup.list" ||
-   ! grep -q 'TABLE DATA public schema_migrations' "$test_root/backup.list"; then
+   ! grep -q 'TABLE DATA public schema_migrations' "$test_root/backup.list" ||
+   ! grep -q 'TABLE DATA public prescriptions' "$test_root/backup.list" ||
+   ! grep -q 'TABLE DATA medimate_private prescription_file_deletions' "$test_root/backup.list"; then
   echo 'Synthetic database backup is missing expected table data' >&2
   exit 1
 fi
@@ -211,20 +230,22 @@ fi
   -h "$test_root/socket" -p "$port" \
   -U medimate_test_admin -d medimate_restore_test \
   "$backup_file"
+tar -xf "$test_root/medimate-private-files.tar" -C "$test_root/restored-files"
+cmp "$test_root/private-files/$fixture_key" "$test_root/restored-files/$fixture_key"
 restored_state="$(psql -X -At \
   -h "$test_root/socket" -p "$port" \
   -U medimate_test_admin -d medimate_restore_test \
-  -c "SELECT (SELECT count(*) FROM public.medicines WHERE name='Migration Preservation Test Medicine') || '|' || (SELECT count(*) FROM public.posts WHERE title='Migration Preservation Test Post') || '|' || (SELECT string_agg(version, ',' ORDER BY version) FROM public.schema_migrations)")"
-if [[ "$restored_state" != "1|1|001,002,003,004,005,006,007" ]]; then
+  -c "SELECT (SELECT count(*) FROM public.medicines WHERE name='Migration Preservation Test Medicine') || '|' || (SELECT count(*) FROM public.posts WHERE title='Migration Preservation Test Post') || '|' || (SELECT count(*) FROM public.prescriptions WHERE file_key='$fixture_key' AND file_size_bytes=$fixture_size) || '|' || (SELECT string_agg(version, ',' ORDER BY version) FROM public.schema_migrations)")"
+if [[ "$restored_state" != "1|1|1|$history" ]]; then
   echo "Synthetic database restore verification failed: $restored_state" >&2
   exit 1
 fi
-echo 'Verified synthetic PostgreSQL backup/restore, migration history, and fixture rows'
+echo 'Verified synthetic PostgreSQL backup/restore, migration history, and the matching prescription file'
 
 psql -X -v ON_ERROR_STOP=1 \
   -h "$test_root/socket" -p "$port" \
   -U medimate_test_admin -d medimate_integration_test \
-  -c "DELETE FROM public.posts WHERE title='Migration Preservation Test Post'; DELETE FROM public.users WHERE firebase_uid='moderation-preserve-test'; DELETE FROM public.medicines WHERE name='Migration Preservation Test Medicine'; DELETE FROM public.patient_profiles WHERE display_name='Migration Preservation Test'; DELETE FROM public.users WHERE firebase_uid='migration-preserve-test'" \
+  -c "DELETE FROM public.prescriptions WHERE file_key='$fixture_key'; DELETE FROM public.posts WHERE title='Migration Preservation Test Post'; DELETE FROM public.users WHERE firebase_uid='moderation-preserve-test'; DELETE FROM public.medicines WHERE name='Migration Preservation Test Medicine'; DELETE FROM public.patient_profiles WHERE display_name='Migration Preservation Test'; DELETE FROM public.users WHERE firebase_uid='migration-preserve-test'" \
   >/dev/null
 
 export NODE_ENV=test
