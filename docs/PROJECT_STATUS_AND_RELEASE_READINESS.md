@@ -1,6 +1,10 @@
 # MediMate v1.0 — Project Status and Release Readiness
 
-**Last verified:** 2026-12-07 (Asia/Dhaka)
+The current assessment is in [Final submission status](FINAL_SUBMISSION_STATUS.md)
+and the [full feature audit](FULL_FEATURE_AUDIT.md). The material below records
+an earlier verification snapshot.
+
+**Snapshot date:** 2026-12-07 (Asia/Dhaka)
 
 **Workspace:** Flutter Android client plus Node.js/Express API
 

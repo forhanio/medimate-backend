@@ -8,6 +8,9 @@ const { questionSchema } = require('../validators/health-assistant.validator');
 
 function createHealthAssistantController({
   service = createHealthAssistantService(),
+  logProviderError = code => {
+    if (process.env.NODE_ENV !== 'test') console.warn('MediMate AI provider:', code);
+  },
 } = {}) {
   return async function ask(req, res) {
     const parsed = questionSchema.safeParse(req.body);
@@ -23,6 +26,7 @@ function createHealthAssistantController({
       return res.status(200).json({ success: true, data });
     } catch (error) {
       if (error instanceof HealthAssistantError) {
+        logProviderError(error.code);
         const isConfigurationError =
           error.code === 'NOT_CONFIGURED' ||
           error.code === 'INVALID_CONFIGURATION';

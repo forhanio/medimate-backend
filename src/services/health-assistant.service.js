@@ -22,49 +22,58 @@ class HealthAssistantError extends Error {
   }
 }
 
+function readProviderConfig(env) {
+  const rawEndpoint = env.AI_CHAT_COMPLETIONS_URL?.trim();
+  const apiKey = env.AI_API_KEY?.trim();
+  const model = env.AI_MODEL?.trim();
+  const format = env.AI_REQUEST_FORMAT?.trim() || 'standard';
+  if (!rawEndpoint || !apiKey || !model) {
+    throw new HealthAssistantError('NOT_CONFIGURED');
+  }
+
+  let endpoint;
+  try {
+    endpoint = new URL(rawEndpoint);
+  } catch {
+    throw new HealthAssistantError('INVALID_CONFIGURATION');
+  }
+
+  const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+      (endpoint.protocol !== 'https:' &&
+        !(env.NODE_ENV === 'development' && endpoint.protocol === 'http:' && isLoopback)) ||
+      !['standard', 'openai-reasoning'].includes(format)) {
+    throw new HealthAssistantError('INVALID_CONFIGURATION');
+  }
+  return { endpoint, apiKey, model, format };
+}
+
+const providerStatusCodes = new Map([
+  [400, 'PROVIDER_REQUEST_REJECTED'],
+  [401, 'PROVIDER_ACCESS_DENIED'],
+  [402, 'PROVIDER_BILLING'],
+  [403, 'PROVIDER_ACCESS_DENIED'],
+  [404, 'PROVIDER_MODEL_OR_ROUTE'],
+  [408, 'PROVIDER_TIMEOUT'],
+  [422, 'PROVIDER_REQUEST_REJECTED'],
+  [429, 'PROVIDER_QUOTA_OR_THROTTLE'],
+  [504, 'PROVIDER_TIMEOUT'],
+]);
+
 function createHealthAssistantService({
   env = process.env,
   fetchImpl = globalThis.fetch,
   timeoutMs = 20000,
 } = {}) {
   async function ask(message) {
-    const rawEndpoint = env.AI_CHAT_COMPLETIONS_URL?.trim();
-    const apiKey = env.AI_API_KEY?.trim();
-    const model = env.AI_MODEL?.trim();
-
-    if (!rawEndpoint || !apiKey || !model) {
-      throw new HealthAssistantError('NOT_CONFIGURED');
-    }
-
-    let endpoint;
-    try {
-      endpoint = new URL(rawEndpoint);
-    } catch {
-      throw new HealthAssistantError('INVALID_CONFIGURATION');
-    }
-
-    const isLoopback =
-      endpoint.hostname === 'localhost' ||
-      endpoint.hostname === '127.0.0.1' ||
-      endpoint.hostname === '[::1]';
-    if (
-      endpoint.username ||
-      endpoint.password ||
-      endpoint.search ||
-      endpoint.hash ||
-      (endpoint.protocol !== 'https:' &&
-        !(env.NODE_ENV === 'development' &&
-          endpoint.protocol === 'http:' &&
-          isLoopback))
-    ) {
-      throw new HealthAssistantError('INVALID_CONFIGURATION');
-    }
+    const { endpoint, apiKey, model, format } = readProviderConfig(env);
 
     if (typeof fetchImpl !== 'function') {
       throw new HealthAssistantError('PROVIDER_UNAVAILABLE');
     }
 
     let response;
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       response = await fetchImpl(endpoint, {
         method: 'POST',
@@ -80,18 +89,19 @@ function createHealthAssistantService({
             { role: 'system', content: SAFETY_PROMPT },
             { role: 'user', content: message },
           ],
-          temperature: 0.2,
-          max_tokens: 700,
+          ...(format === 'openai-reasoning'
+            ? { max_completion_tokens: 1200 }
+            : { temperature: 0.2, max_tokens: 700 }),
         }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
       });
     } catch {
-      throw new HealthAssistantError('PROVIDER_UNAVAILABLE');
+      throw new HealthAssistantError(signal.aborted ? 'PROVIDER_TIMEOUT' : 'PROVIDER_UNAVAILABLE');
     }
 
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      throw new HealthAssistantError('PROVIDER_UNAVAILABLE');
+      throw new HealthAssistantError(providerStatusCodes.get(response.status) ?? 'PROVIDER_UNAVAILABLE');
     }
 
     let payload;
@@ -99,7 +109,7 @@ function createHealthAssistantService({
       const bytes = await readBoundedResponse(response, 64 * 1024);
       payload = JSON.parse(bytes.toString('utf8'));
     } catch {
-      throw new HealthAssistantError('INVALID_PROVIDER_RESPONSE');
+      throw new HealthAssistantError(signal.aborted ? 'PROVIDER_TIMEOUT' : 'INVALID_PROVIDER_RESPONSE');
     }
 
     const answer = payload?.choices?.[0]?.message?.content;
@@ -123,6 +133,7 @@ function createHealthAssistantService({
 
 module.exports = {
   createHealthAssistantService,
+  readProviderConfig,
   HealthAssistantError,
   DISCLAIMER,
 };

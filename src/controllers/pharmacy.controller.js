@@ -2,14 +2,25 @@
 
 const pharmacyRepository = require('../repositories/pharmacy.repository');
 const { findUserByFirebaseUid } = require('../repositories/user.repository');
+const { createChangeEvents } = require('../services/change-events');
+const { createFirebaseCommunityRelay } = require('../services/firebase-community-relay');
+const { streamChanges } = require('../services/change-stream');
 const {
   pharmacyIdSchema, listPharmaciesQuerySchema,
   listReviewsQuerySchema, createReviewSchema,
 } = require('../validators/pharmacy.validator');
+const ratingEvents = createChangeEvents({
+  relay: createFirebaseCommunityRelay({
+    namespace: 'pharmacy-rating-events',
+    eventTypes: new Set(['rating']),
+    replayLatest: true,
+  }),
+});
 
 function createPharmacyController({
   repository = pharmacyRepository,
   findUser = findUserByFirebaseUid,
+  events = ratingEvents,
 } = {}) {
   function validate(schema, value, res, message, status = 400) {
     const parsed = schema.safeParse(value);
@@ -80,11 +91,26 @@ function createPharmacyController({
       });
       const review = await repository.createReview(id, user.id, input);
       if (!review) return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+      events.publish(id, 'rating');
       return res.status(201).json({ success: true, message: 'Review created', data: review });
     } catch (error) { return unavailable(res, error); }
   }
 
-  return { list, getById, listReviews, addReview };
+  async function streamRatings(req, res) {
+    const id = validate(pharmacyIdSchema, req.params.id, res, 'Invalid pharmacy ID');
+    if (!id) return;
+    try {
+      if (!await repository.findActivePharmacyById(id)) {
+        return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+      }
+      streamChanges(req, res, { events, id, eventName: 'rating-changed' });
+    } catch (error) {
+      if (res.headersSent) return res.end();
+      return unavailable(res, error);
+    }
+  }
+
+  return { list, getById, listReviews, addReview, streamRatings };
 }
 
 module.exports = { createPharmacyController };

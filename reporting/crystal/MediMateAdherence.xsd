@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema id="MediMateAdherence" xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+  <xs:element name="MediMateAdherence" msdata:IsDataSet="true" msdata:UseCurrentLocale="false">
+    <xs:complexType>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="DailyAdherence">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="ReportMonth" type="xs:string" />
+              <xs:element name="OutcomeDate" type="xs:date" />
+              <xs:element name="Taken" type="xs:int" />
+              <xs:element name="Missed" type="xs:int" />
+              <xs:element name="Skipped" type="xs:int" />
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+      </xs:choice>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

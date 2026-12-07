@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>MediMate Monthly Adherence Review</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./review.js" defer></script>
+</head>
+<body class="min-h-screen bg-slate-50 font-sans text-slate-900">
+  <main class="mx-auto max-w-5xl px-4 py-10 sm:px-8 sm:py-14">
+    <header class="mb-7 border-b border-slate-200 pb-6">
+      <p class="mb-2 text-sm font-semibold text-teal-800">MediMate reporting</p>
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Monthly adherence review</h1>
+      <p class="mt-3 max-w-xl text-slate-600">Check recorded dose totals in a Crystal Reports XML export before opening it in SAP Crystal Reports.</p>
+    </header>
+    <section aria-labelledby="file-heading" class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+      <h2 id="file-heading" class="font-semibold">Open report data</h2>
+      <label for="report" class="sr-only">Select MediMate XML file</label>
+      <input id="report" type="file" accept=".xml,application/xml,text/xml"
+        class="mt-3 max-w-full rounded-md border border-slate-300 p-2 text-sm file:mr-3 file:rounded file:bg-teal-800 file:px-3 file:py-1 file:font-semibold file:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-800">
+      <p id="status" role="status" class="mt-3 text-sm text-slate-600">The selected file is read on this device.</p>
+    </section>
+    <section id="results" hidden class="mt-7">
+      <h2 id="month" class="mb-4 text-xl font-semibold"></h2>
+      <dl class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm font-medium text-slate-600">Taken</dt><dd id="taken" class="mt-2 text-2xl font-bold tabular-nums"></dd></div>
+        <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm font-medium text-slate-600">Missed</dt><dd id="missed" class="mt-2 text-2xl font-bold tabular-nums"></dd></div>
+        <div class="rounded-xl border border-slate-200 bg-white p-4"><dt class="text-sm font-medium text-slate-600">Skipped</dt><dd id="skipped" class="mt-2 text-2xl font-bold tabular-nums"></dd></div>
+        <div class="rounded-xl border border-teal-200 bg-teal-50 p-4"><dt class="text-sm font-medium text-teal-900">Recorded taken share</dt><dd id="share" class="mt-2 text-2xl font-bold text-teal-900 tabular-nums"></dd></div>
+      </dl>
+      <p class="mb-4 text-sm text-slate-600">Taken share uses recorded taken and missed doses. Skipped and unrecorded doses are outside the denominator.</p>
+      <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <table class="w-full min-w-80 text-left text-sm">
+          <caption class="sr-only">Recorded outcomes per calendar day</caption>
+          <thead class="bg-slate-100 text-slate-700">
+            <tr><th scope="col" class="px-4 py-3">Date</th><th scope="col" class="px-4 py-3 text-right">Taken</th><th scope="col" class="px-4 py-3 text-right">Missed</th><th scope="col" class="px-4 py-3 text-right">Skipped</th></tr>
+          </thead>
+          <tbody id="days" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -265,3 +265,8 @@ echo 'Running admin moderation PostgreSQL integration tests'
 node --test tests/admin-moderation.integration.test.js
 echo 'Running complete unfiltered backend test suite'
 npm test
+
+if [[ "${MEDIMATE_ACCEPTANCE_JOURNEY:-false}" == true ]]; then
+  echo 'Running the Firebase Auth Emulator and disposable PostgreSQL acceptance journey'
+  PRESCRIPTION_STORAGE_DIR="$test_root/acceptance-prescriptions" node scripts/check-local-user-journey.js
+fi

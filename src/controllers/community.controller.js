@@ -3,6 +3,7 @@ const { findUserByFirebaseUid } = require('../repositories/user.repository');
 const repoDefault = require('../repositories/community.repository');
 const schemas = require('../validators/community.validator');
 const eventsDefault = require('../services/community-events.service');
+const { streamChanges } = require('../services/change-stream');
 function createCommunityController({ findUser = findUserByFirebaseUid, repository = repoDefault, events = eventsDefault } = {}) {
   function parse(schema, value, res, status) {
     const parsed = schema.safeParse(value);
@@ -41,36 +42,7 @@ function createCommunityController({ findUser = findUserByFirebaseUid, repositor
         const post = await repository.getPost(id);
         if (!post) return notFound(res);
 
-        // Validate before sending streaming headers, so failures remain JSON.
-        const unsubscribe = events.subscribe(id, ({ type }) => {
-          if (res.writableEnded || res.destroyed) return;
-          try { res.write(`event: post-changed\ndata: ${JSON.stringify({ type })}\n\n`); }
-          catch (_) { cleanup(); }
-        });
-        let closed = false;
-        let heartbeat;
-        function cleanup() {
-          if (closed) return;
-          closed = true;
-          if (heartbeat) clearInterval(heartbeat);
-          unsubscribe();
-        }
-        res.status(200);
-        res.set({
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform',
-          'Connection': 'keep-alive',
-          'X-Accel-Buffering': 'no',
-        });
-        res.flushHeaders?.();
-        req.on('aborted', cleanup);
-        res.on('close', cleanup);
-        res.write('event: ready\ndata: {}\n\n');
-        heartbeat = setInterval(() => {
-          if (res.writableEnded || res.destroyed) return cleanup();
-          try { res.write(': keepalive\n\n'); } catch (_) { cleanup(); }
-        }, 25000);
-        heartbeat.unref?.();
+        streamChanges(req, res, { events, id, eventName: 'post-changed' });
       } catch (error) {
         if (res.headersSent) { res.end(); return; }
         return res.status(503).json({

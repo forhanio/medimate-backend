@@ -146,6 +146,10 @@ restored to a consistent recovery point.
 
 ## Database rollout
 
+The existing MediMate production ledger already contains migrations 001–009.
+For this submission, deployment checks are read-only. Use the following
+procedure for a fresh or separately approved target.
+
 1. Provision PostgreSQL with a least-privilege application role and verified
    TLS.
 2. Take a backup before schema changes.
@@ -174,6 +178,24 @@ resets data.
 - Configure request-size limits, timeouts, DDoS controls, and rate limiting at
   the edge. The current backend does not provide a general API rate limiter.
 - Restrict admin/database/metrics endpoints from public ingress.
+
+## Optional Firebase relay and push
+
+For an approved backend environment, set
+`FIREBASE_COMMUNITY_EVENTS_DATABASE_URL` to that environment's Firebase
+Realtime Database HTTPS origin. Use a dedicated instance with client
+reads/writes denied and a Firebase Admin credential authorized to the
+instance. Only opaque post-change hints cross the relay. PostgreSQL stores
+community content and the API authorizes SSE subscribers. Confirm delivery
+between two instances and local SSE operation during relay downtime.
+
+The FCM build flag is off in the distributed APK. Set
+`MEDIMATE_PUSH_ENABLED=true` when building for an approved environment that
+has the new device registration routes. Register and remove one approved
+test device from Profile. Use the authorized Firebase Admin SDK to deliver
+one generic test message to that installation ID. The installation ID is
+stored as the protected device token field. Keep it out of logs and chats.
+Device registration does not transmit messages.
 
 ## Supabase prescription storage
 
@@ -218,6 +240,15 @@ The API removes metadata and records the deletion job in one PostgreSQL
 statement. If Storage is unavailable the worker retries the job.
 Keep the API runtime available for retries. If the host sleeps, queued jobs
 resume when the service wakes.
+
+For the current live service, the release owner reports
+`PRESCRIPTION_STORAGE_DRIVER=supabase`,
+`SUPABASE_STORAGE_BUCKET=prescriptions`,
+`ENABLE_PRESCRIPTION_UPLOAD=true` and
+`ENABLE_LOCAL_PRESCRIPTION_UPLOAD=false`. Read-only checks confirmed the
+private 10 MiB bucket and a healthy backend on revision `2e695d6`.
+Authenticated file acceptance remains tracked in
+[Final submission status](FINAL_SUBMISSION_STATUS.md).
 
 Legacy filesystem records continue using `PRESCRIPTION_STORAGE_DIR`. Keep
 the old private volume available until every referenced file is accounted for.

@@ -7,6 +7,9 @@
     "test": "node --test",
     "test:isolated": "bash scripts/test-isolated-postgres.sh",
     "check:staging": "node scripts/check-staging-api.js",
+    "check:synthetic": "node scripts/check-synthetic-acceptance.js",
+    "check:ai-provider": "node scripts/check-ai-provider.js",
+    "build:report-preview": "tailwindcss -i reporting/crystal/preview/tailwind.css -o reporting/crystal/preview/styles.css --minify",
     "demo:local": "node scripts/start-local-demo.js",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
@@ -26,12 +29,15 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "firebase-admin": "^14.5.0",
+    "graphql": "16.15.0",
     "helmet": "^8.3.0",
     "multer": "2.5.0",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "3.1.11"
+    "@tailwindcss/cli": "4.3.5",
+    "nodemon": "3.1.11",
+    "tailwindcss": "4.3.5"
   }
 }

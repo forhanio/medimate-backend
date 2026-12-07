@@ -1,5 +1,15 @@
 # MediMate Backend
 
+See the [final submission status](docs/FINAL_SUBMISSION_STATUS.md),
+[full feature audit](docs/FULL_FEATURE_AUDIT.md), and
+[HTTP API reference](docs/API_REFERENCE.md) for current release evidence and
+the reproducible checks.
+
+The [instructor's original 24 requirements](docs/INSTRUCTOR_REQUIREMENTS_R3.md)
+and [14 roadmap milestones](docs/ROADMAP_MILESTONES_R3.md) have separate
+acceptance matrices. Open the [Crystal Reports Windows handoff](docs/CRYSTAL_REPORTS_WINDOWS_HANDOFF.md)
+for the typed monthly export and synthetic report data.
+
 Node.js/Express REST API for the MediMate Android medication-management
 application. The Flutter client is maintained separately in `medimate_app`.
 
@@ -212,6 +222,16 @@ local disposable database; they do not silently target `medimate_dev`.
 Run `npm run check:staging` with `MEDIMATE_STAGING_URL` set to the staging HTTPS
 origin for read-only smoke checks. The [staging identity procedure](docs/STAGING_FIREBASE_IDENTITY_ACCEPTANCE.md)
 lists the optional synthetic accounts and test fixtures.
+
+Use `npm run check:synthetic -- --synthetic-writes` for authenticated
+acceptance with two distinct, verified, synchronized QA accounts. Supply
+`MEDIMATE_STAGING_URL`, `MEDIMATE_STAGING_EXPECTED_REVISION`,
+`MEDIMATE_QA_OWNER_TOKEN`, and `MEDIMATE_QA_OTHER_TOKEN` through a protected
+shell environment. The runner creates a synthetic family profile and
+prescription, checks ownership and file integrity, and attempts cleanup.
+`--ai-provider` uses one general educational question. `--ai-quota` requires
+a fresh second account's quota window and tests it without prompting the
+provider.
 
 The server checks the configured prescription storage before listening.
 The filesystem driver requires a private directory. The Supabase driver

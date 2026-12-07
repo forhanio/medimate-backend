@@ -1,8 +1,8 @@
 # MediMate Database ERD
 
-This ERD summarizes foreign-key relationships in migrations `001`–`007`.
-It describes the schema in source; it does not prove that these migrations
-have been applied to any live database.
+This ERD summarizes the relationships and private operational tables in
+migrations `001`–`009`. The 7 December 2026 Supabase catalog check confirmed
+the migration ledger and both private tables.
 
 ```mermaid
 erDiagram
@@ -21,6 +21,16 @@ erDiagram
     users ||--o{ notification_tokens : registers
     users ||--o{ community_reports : files
     community_reports ||--o{ admin_audit_log : records
+    prescription_file_deletions {
+        text file_key PK
+        timestamptz queued_at
+        timestamptz next_attempt_at
+    }
+    health_assistant_rate_limits {
+        bytea user_key PK
+        timestamptz expires_at
+        integer requests
+    }
 ```
 
 ## Ownership and access
@@ -30,11 +40,19 @@ erDiagram
 - Schedule and dose-log ownership is derived through medicine and patient
   profile relationships.
 - Community and pharmacy-review authorship is linked to an application user.
-- The API must enforce the authenticated user's ownership on every private
-  request; foreign keys alone are not authorization.
+- The API enforces authenticated ownership on private requests.
+- The two standalone tables are in `medimate_private`. The deletion queue
+  must outlive prescription metadata and has no foreign key to it. The
+  quota table stores a hash of the Firebase UID and has no user foreign key.
 
 ## Review status
 
-The diagram was generated from the checked-in migrations and is awaiting
-maintainer/schema review. Confirm column details, deletion policies, indexes,
-and production migration state against the target database before release.
+The checked-in [expanded relationship diagram](diagrams/medimate_erd.svg)
+illustrates the public foreign-key relationships. See migrations 008 and 009
+for the private tables and indexes.
+
+The [scalable vector PDF ERD](diagrams/MediMate_Database_ERD.pdf) contains the
+public and private relationships across migrations 001–009. Build it from
+[`medimate_erd.dot`](diagrams/medimate_erd.dot) with Graphviz. The dashed
+queue edge is an application relationship. The physical foreign-key edges
+are solid.

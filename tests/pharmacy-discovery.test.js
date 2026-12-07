@@ -12,6 +12,12 @@ test('parses mapped nodes and ways without inventing addresses', () => {
   assert.equal(parsePharmacy({type:'way',id:7,center:{lat:23.7,lon:90.3},tags:{name:'A'}}).id,'way/7');
   assert.equal(parsePharmacy({type:'node',id:8,lat:23,lon:90,tags:{}}).address,'Address not listed on OpenStreetMap');
 });
+test('only explicit all-day OSM hours qualify as 24 hour pharmacies', () => {
+  const sample = {type:'node', id:8, lat:23, lon:90};
+  assert.equal(parsePharmacy({...sample, tags:{opening_hours:' 24/7 '}}).open24Hours, true);
+  assert.equal(parsePharmacy({...sample, tags:{opening_hours:'Mo-Fr 08:00-23:00'}}).open24Hours, undefined);
+  assert.equal(parsePharmacy({...sample, tags:{opening_hours:24}}).open24Hours, undefined);
+});
 test('valid JSON cached and no duplicate provider requests', async () => {
   let calls=0, now=100000;
   const svc=createDiscoveryService({clock:()=>now,request:async()=>{calls++; return ok([{type:'node',id:3,lat:23.7,lon:90.3,tags:{name:'Test pharmacy'}}]);}});

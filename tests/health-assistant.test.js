@@ -119,6 +119,46 @@ test('rejects provider errors and malformed answers without fallback text', asyn
   );
 });
 
+test('classifies provider failures without parsing or returning provider error bodies', async () => {
+  for (const [status, code] of [
+    [400, 'PROVIDER_REQUEST_REJECTED'], [401, 'PROVIDER_ACCESS_DENIED'],
+    [402, 'PROVIDER_BILLING'], [403, 'PROVIDER_ACCESS_DENIED'],
+    [404, 'PROVIDER_MODEL_OR_ROUTE'], [429, 'PROVIDER_QUOTA_OR_THROTTLE'],
+    [503, 'PROVIDER_UNAVAILABLE'],
+  ]) {
+    const service = createHealthAssistantService({
+      env: config,
+      fetchImpl: async () => new Response('PRIVATE PROVIDER ERROR', { status }),
+    });
+    await assert.rejects(service.ask('Question'), { code, message: code });
+  }
+});
+
+test('uses reasoning-compatible request fields only when configured', async () => {
+  const service = createHealthAssistantService({
+    env: { ...config, AI_REQUEST_FORMAT: 'openai-reasoning' },
+    fetchImpl: async (url, { body }) => {
+      const request = JSON.parse(body);
+      assert.equal(request.max_completion_tokens, 1200);
+      assert.equal(Object.hasOwn(request, 'temperature'), false);
+      assert.equal(Object.hasOwn(request, 'max_tokens'), false);
+      return Response.json({ choices: [{ message: { content: 'General information.' } }] });
+    },
+  });
+  assert.equal((await service.ask('Question')).answer, 'General information.');
+});
+
+test('distinguishes timeout while keeping the provider URL and prompt private', async () => {
+  const service = createHealthAssistantService({
+    env: config, timeoutMs: 1,
+    fetchImpl: async (_url, { signal }) => new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(Error('Test timeout did not fire')), 100);
+      signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+    }),
+  });
+  await assert.rejects(service.ask('Private test input'), { code: 'PROVIDER_TIMEOUT' });
+});
+
 test('rejects an oversized provider body even if the answer itself is short', async () => {
   const service = createHealthAssistantService({
     env: config,

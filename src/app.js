@@ -41,6 +41,8 @@ app.use('/api/community', communityRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/ai/health-assistant', createHealthAssistantRouter());
 app.use('/api/admin', createAdminRouter());
+app.use('/api/graphql', require('./routes/graphql.routes').createGraphqlRouter());
+app.use('/api/notifications/device', require('./routes/notification-device.routes').createNotificationDeviceRouter());
 
 app.use(notFound);
 app.use(errorHandler);

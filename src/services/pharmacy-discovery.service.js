@@ -28,7 +28,11 @@ function parsePharmacy(entry) {
   const tags = entry.tags && typeof entry.tags === 'object' ? entry.tags : {};
   const name = String(tags['name:en'] || tags.name || 'Pharmacy (OpenStreetMap)').slice(0, 140);
   const address = [tags['addr:housenumber'],tags['addr:street'],tags['addr:city']].filter(x => typeof x === 'string' && x.trim()).join(', ').slice(0, 300) || 'Address not listed on OpenStreetMap';
-  return { id: `${entry.type}/${entry.id}`, name, address, latitude: lat, longitude: lon, source: 'openstreetmap' };
+  return {
+    id: `${entry.type}/${entry.id}`, name, address, latitude: lat, longitude: lon, source: 'openstreetmap',
+    ...(typeof tags.opening_hours === 'string' && tags.opening_hours.trim() === '24/7'
+      ? { open24Hours: true } : {}),
+  };
 }
 function createDiscoveryService({ request = globalThis.fetch, clock = () => Date.now() } = {}) {
   if (typeof request !== 'function') throw new Error('Fetch unavailable: Node 18+ required');

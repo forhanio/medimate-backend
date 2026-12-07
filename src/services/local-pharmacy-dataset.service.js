@@ -23,6 +23,7 @@ function normalizeRecord(x) {
     latitude: x.latitude,
     longitude: x.longitude,
     source: 'openstreetmap',
+    ...(x.open24Hours === true ? { open24Hours: true } : {}),
   };
 }
 function createLocalPharmacyDataset({ filename = process.env.MEDIMATE_PHARMACY_OSM_DATASET } = {}) {

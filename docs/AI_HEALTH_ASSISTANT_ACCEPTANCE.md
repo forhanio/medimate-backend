@@ -1,5 +1,33 @@
 # AI Health Assistant provider and safety acceptance
 
+## r3 incident follow-up
+
+The earlier synthetic educational request returned HTTP 503. Its body was
+not retained. The deployed controller returns 503 for invalid/missing
+configuration, and the shared limiter can also return 503 during a database
+failure. Provider/network errors from the previously deployed controller
+would normally surface as 502. The live consent/quota exercised immediately
+before the request passed, and the current Render health and database smoke
+checks pass.
+
+The Render connector shows no directly configured `AI_CHAT_COMPLETIONS_URL`,
+`AI_MODEL`, or `AI_API_KEY` on the service. It does not expose linked
+environment-group keys. The filtered historical request-log query returned
+no matching entries. These observations make missing/invalid effective
+configuration the leading diagnosis. They do not establish the current
+linked-group, provider authentication, model-access, quota or billing state.
+
+Use `npm run check:ai-provider` in an approved secret-loaded environment
+to validate config locally without sending a request. The command returned
+`NOT_CONFIGURED` in the present shell. Once the provider configuration is
+approved, run `npm run check:ai-provider -- --live` to send exactly one
+generic educational question. The CLI reports only status categories,
+never the endpoint, key, model output or prompt. The local adapter maps
+request, authentication, billing, route/model, quota and timeout failures
+to safe operational categories. Public HTTP contracts and medical scope
+restrictions remain in place. Actual provider response acceptance remains
+unverified.
+
 ## Current state
 
 The backend exposes an authenticated, consent-gated request path to an

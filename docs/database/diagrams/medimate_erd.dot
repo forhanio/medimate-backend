@@ -1,0 +1,45 @@
+digraph MediMate {
+  graph [label="MediMate data relationships   |   PostgreSQL migrations 001–009",
+         labelloc=t, labeljust=l, pad="0.22", ranksep="0.80", nodesep="0.42",
+         fontname="DejaVu Sans Bold", fontsize=20, bgcolor="#ffffff", rankdir=LR];
+  node [shape=record, style="filled,rounded", fillcolor="#f1f8f6", color="#52857f",
+        fontname="DejaVu Sans", fontsize=10, margin="0.13,0.10"];
+  edge [color="#4b7470", fontname="DejaVu Sans", fontsize=9, arrowhead=crow, arrowtail=tee, dir=both];
+
+  users [label="{users|id PK\lemail, username, firebase_uid UQ\laccount_status\l}"];
+  subgraph cluster_care {
+    label="Profiles and medication"; color="#bdd3cf"; style="rounded";
+    patient_profiles [label="{patient_profiles|id PK\luser_id FK\lrelationship, timezone\l}"];
+    medicines [label="{medicines|id PK\lpatient_profile_id FK\lstock_quantity, refill_threshold\l}"];
+    dose_schedules [label="{dose_schedules|id PK\lmedicine_id FK\lscheduled_time, timezone\l}"];
+    dose_logs [label="{dose_logs|id PK\ldose_schedule_id FK\lscheduled_for, status\l}"];
+    prescriptions [label="{prescriptions|id PK\lpatient_profile_id FK\lfile_key, mime_type\l}"];
+    patient_profiles -> {medicines prescriptions};
+    medicines -> dose_schedules -> dose_logs;
+  }
+  subgraph cluster_community {
+    label="Community and moderation"; color="#bdd3cf"; style="rounded";
+    posts [label="{posts|id PK\luser_id FK\lmoderation_status\l}"];
+    comments [label="{comments|id PK\lpost_id, user_id FK\lmoderation_status\l}"];
+    post_reactions [label="{post_reactions|id PK\lpost_id, user_id FK / paired UQ\lreaction_type\l}"];
+    community_reports [label="{community_reports|id PK\lreporter_user_id FK\lcontent_type, content_id\l}"];
+    admin_audit_log [label="{admin_audit_log|id PK\lreport_id nullable FK\ltarget_type, target_id\l}"];
+    posts -> {comments post_reactions};
+    community_reports -> admin_audit_log;
+  }
+  subgraph cluster_pharmacy {
+    label="Pharmacies"; color="#bdd3cf"; style="rounded";
+    pharmacies [label="{pharmacies|id PK\lname, latitude, longitude\l}"];
+    pharmacy_reviews [label="{pharmacy_reviews|id PK\lpharmacy_id, user_id FK\lrating\l}"];
+    pharmacies -> pharmacy_reviews;
+  }
+  subgraph cluster_service {
+    label="Service state"; color="#bdd3cf"; style="rounded";
+    notification_tokens [label="{notification_tokens|id PK\luser_id FK, token UQ\l}"];
+    schema_migrations [label="{schema_migrations|version PK\lapplied_at\l}"];
+    deletion_jobs [label="{medimate_private.prescription_file_deletions|file_key PK\lqueued_at, next_attempt_at\l}"];
+    ai_quota [label="{medimate_private.health_assistant_rate_limits|user_key PK\lexpires_at, requests\l}"];
+  }
+  users -> {patient_profiles posts comments post_reactions community_reports pharmacy_reviews notification_tokens};
+  prescriptions -> deletion_jobs [label="file key / queue", style=dashed, dir=forward, arrowhead=normal, constraint=false];
+}

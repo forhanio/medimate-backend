@@ -50,7 +50,8 @@ def normalize(feature):
     name=str(p.get('name:en') or p.get('name') or 'Pharmacy (OpenStreetMap)').strip()[:140]
     addr=', '.join(str(p[k]).strip() for k in ('addr:housenumber','addr:street','addr:city') if p.get(k))[:300]
     return {'id':ref,'name':name or 'Pharmacy (OpenStreetMap)', 'address':addr or 'Address not listed on OpenStreetMap',
-            'latitude':lat,'longitude':lon,'source':'openstreetmap'}
+            'latitude':lat,'longitude':lon,'source':'openstreetmap',
+            **({'open24Hours': True} if str(p.get('opening_hours', '')).strip() == '24/7' else {})}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
