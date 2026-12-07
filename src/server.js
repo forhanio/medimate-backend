@@ -86,6 +86,25 @@ async function startServer() {
         }
       }
 
+      const rawCode = String(error?.code ?? '');
+      const safeCode = /^[A-Z][A-Z0-9_]{1,63}$/.test(rawCode)
+        ? rawCode
+        : 'UNKNOWN';
+
+      const message = String(error?.message ?? '').toLowerCase();
+
+      console.error('DB_FAILURE_DIAGNOSTIC', {
+        code: safeCode,
+        pooler_user_not_found:
+          /tenant or user not found|tenant.*not found|invalid user/.test(message),
+        dns_lookup_failed:
+          /getaddrinfo|eai_again|enotfound/.test(message),
+        tls_problem:
+          /certificate|self.signed|altname|tls|ssl/.test(message),
+        password_problem:
+          /password authentication failed|invalid password/.test(message),
+      });
+
       console.error(
         'MediMate startup blocked: verified production database connection is not ready',
         'error_code=' + code
